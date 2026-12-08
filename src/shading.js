@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { NIGHT } from './night.js';
+import { loadPBR } from './util.js';
 
 // =============================================================================================
 // Procedural building shading: roofs (clay tile / shingle / standing-seam / membrane) and
@@ -314,6 +315,36 @@ vec3 metalWall(vec2 p, float aa, float seed){
   gWallMetal = 0.7;
   return col;
 }
+
+// ---- procedural Western Red Cedar / Douglas Fir tongue-and-groove architectural wood cladding & soffits
+vec3 cedarWall(vec2 p, float aa, float seed){
+  const float PW = 0.14;                                     // 14 cm wide architectural cedar planks
+  float plank = floor(p.y / PW);
+  float fy = fract(p.y / PW);
+  float butt = floor((p.x + hash11(plank * 7.3 + seed * 19.0) * 3.2) / 3.2);
+  float bx = fract((p.x + hash11(plank * 7.3 + seed * 19.0) * 3.2) / 3.2);
+  float r1 = hash12(vec2(plank, butt + seed * 11.0));
+  float r2 = hash12(vec2(plank * 3.1, butt * 5.7 + 2.0));
+  // rich honey-cedar to warm reddish-amber plank variation
+  vec3 c0 = vec3(0.42, 0.23, 0.10), c1 = vec3(0.56, 0.33, 0.15), c2 = vec3(0.32, 0.17, 0.08);
+  vec3 col = r1 < 0.65 ? mix(c0, c1, r1 / 0.65) : mix(c0, c2, (r1 - 0.65) / 0.35);
+  // fine elongated wood grain along plank length (p.x)
+  float grain = fbm2(vec2(p.x * 1.4 + r2 * 9.0, p.y * 28.0 + plank * 4.3));
+  float ring = sin(p.y * 55.0 + grain * 5.5 + r1 * 12.0) * 0.5 + 0.5;
+  col *= 0.86 + 0.22 * grain + 0.06 * ring;
+  // crisp tongue-and-groove shadow reveal between planks
+  float gapY = min(fy, 1.0 - fy) * PW;
+  float gapX = min(bx, 1.0 - bx) * 3.2;
+  float seamY = 1.0 - smoothstep(0.003, 0.007 + aa * 0.6, gapY);
+  float seamX = 1.0 - smoothstep(0.002, 0.006 + aa * 0.6, gapX);
+  float seam = max(seamY, seamX * 0.7);
+  col *= 1.0 - 0.55 * seam;
+  float bevel = (fy < 0.5 ? 1.0 : -1.0) * (1.0 - smoothstep(0.003, 0.018, gapY));
+  gWallN = normalize(vec3(0.0, bevel * 0.45, 1.0));
+  gWallRough = mix(0.62 + 0.16 * (1.0 - grain), 0.92, seam);
+  gWallMetal = 0.0;
+  return col;
+}
 `;
 
 const FACADE_FRAG_MAIN = /* glsl */ `
@@ -336,6 +367,8 @@ const FACADE_FRAG_MAIN = /* glsl */ `
       wallCol *= 0.95 + 0.1 * fract(seed * 3.7); }
   #elif defined(WALL_METAL)
     wallCol = metalWall(vec2(vA.x, vWY), aa, seed);
+  #elif defined(WALL_WOOD)
+    wallCol = cedarWall(vec2(vA.x + vWP.x * 0.5 + vWP.z * 0.5, vWY + vWP.x * 0.25), aa, seed);
   #elif defined(WALL_STUCCO)
     vec3 tx = texNoTile(map, vMapUv).rgb;
     float lm = dot(tx, vec3(0.2126, 0.7152, 0.0722));
@@ -387,9 +420,9 @@ const FACADE_FRAG_MAIN = /* glsl */ `
     float ptone = 0.94 + 0.10 * hash12(vec2(floor(px / 1.5), row));
     wallCol *= ptone * (1.0 - 0.32 * joint);
   }
-  // large-format rainscreen / precast panels (Baker Center terracotta, PAC concrete): 0.9 x 0.6 m
-  // running-bond panels, thin reveals, per-panel tone variation; reads as flat cladding, not brick.
-  if (bandsOn > 2.5) {
+  // large-format rainscreen / precast panels (Baker Center terracotta, PAC concrete, Vista Grande limestone):
+  // bandsOn == 3: 0.9 x 0.6 m running-bond stone/terracotta panels; bandsOn == 4: sleek 2.4 x 1.6 m modern stucco/panel reveals (YTT)
+  if (bandsOn > 2.5 && bandsOn < 3.5) {
     const float PW = 0.9, PH = 0.6;
     float prow = floor(vWY / PH);
     float ppx = vA.x + mod(prow, 2.0) * PW * 0.5;
@@ -406,6 +439,16 @@ const FACADE_FRAG_MAIN = /* glsl */ `
     // faint vertical weathering running down each panel face
     float pstreak = vnoise2(vec2(floor(ppx / PW) * 4.1 + seed * 9.0, vWY * 0.18));
     wallCol *= 0.97 + 0.06 * pstreak;
+  } else if (bandsOn > 3.5) {
+    // smooth California architectural stucco with subtle large-format expansion reveals (2.6 m x 1.6 m)
+    const float PW = 2.6, PH = 1.6;
+    float prow = floor(vWY / PH);
+    float pfx = fract(vA.x / PW), pfy = fract(vWY / PH);
+    float pjd = min(min(pfx, 1.0 - pfx) * PW, min(pfy, 1.0 - pfy) * PH);
+    float pjoint = 1.0 - smoothstep(0.004, 0.011 + aa, pjd);
+    float ptone = 0.975 + 0.05 * hash12(vec2(floor(vA.x / PW), prow));
+    wallCol *= ptone;
+    wallCol = mix(wallCol, wallCol * vec3(0.84, 0.82, 0.80), pjoint * 0.42);
   }
   // string courses between floors (stucco / concrete buildings)
   if (bandsOn > 0.5 && bandsOn < 1.5 && yRel > 0.3 && yRel < topRel - 0.3) {
@@ -597,6 +640,7 @@ export function patchWallMaterial(mat, { mode = 'tex', glassReflect = 0.2, brick
     shader.defines = shader.defines || {};
     if (mode === 'brick') shader.defines.WALL_BRICK = '';
     if (mode === 'metal') shader.defines.WALL_METAL = '';
+    if (mode === 'wood') shader.defines.WALL_WOOD = '';
     if (mode === 'stucco') shader.defines.WALL_STUCCO = '';
     if (mode === 'panel') shader.defines.WALL_PANEL = '';
     shader.uniforms.uLumAvg = { value: lumAvg };
@@ -710,21 +754,25 @@ vec3 pavePattern(vec2 p, float hw){
     c = mix(c, vec3(0.70, 0.685, 0.65) * (0.95 + 0.08 * vnoise2(p * 2.0)), fresh * 0.75);
     float exp4 = step(mod(slab, 4.0), 0.5) * (1.0 - smoothstep(0.012, 0.03, jf * 1.52));
     c *= 1.0 - 0.45 * exp4;
-    c *= 0.93 + 0.14 * hash12(floor(p * 90.0));
+    float agg = hash12(floor(p * 95.0));
+    c *= 0.92 + 0.16 * agg;
     vec2 gc = floor(p * 3.3); vec2 gf = fract(p * 3.3) - 0.5 - (vec2(hash12(gc + 3.0), hash12(gc + 8.0)) - 0.5) * 0.6;
     float gum = (1.0 - smoothstep(0.035, 0.06, length(gf))) * step(0.93, hash12(gc + 1.7));
     c *= 1.0 - 0.45 * gum;
     float litter = smoothstep(0.55, 0.75, fbm2(p * vec2(2.2, 0.6) + 21.0)) * smoothstep(0.55, 0.0, edge);
     c = mix(c, vec3(0.33, 0.27, 0.17) * (0.7 + 0.6 * hash12(floor(p * 40.0))), litter * 0.55);
-    gPN = normalize(vec3(0.0, (jf < 0.5 ? 1.0 : -1.0) * max(joint, 0.0) * 0.6, 1.0));
-    gPR = 0.9;
+    float brN = (vnoise2(vec2(p.x * 42.0, p.y * 2.4)) - 0.5) * 0.14;
+    float jointN = (jf < 0.5 ? 1.0 : -1.0) * joint * 0.72;
+    float ljN = (p.x < 0.0 ? -1.0 : 1.0) * lj * 0.65;
+    gPN = normalize(vec3(ljN + (agg - 0.5) * 0.12, jointN + brN, 1.0));
+    gPR = 0.86 + 0.10 * (1.0 - fresh) - 0.08 * gum;
     return c;
   #endif
 }
 `;
 
 export function makePavementMaterial(kind /* 'walk' | 'steps' | 'paver' */) {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0, normalMap: flatNormalTexture(), envMapIntensity: 0.45, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0, normalMap: flatNormalTexture(), envMapIntensity: 0.45, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
   m.onBeforeCompile = (shader) => {
     shader.defines = shader.defines || {};
     if (kind === 'steps') shader.defines.PAVE_STEPS = ''; else if (kind === 'paver') shader.defines.PAVE_PAVER = '';
@@ -737,7 +785,154 @@ export function makePavementMaterial(kind /* 'walk' | 'steps' | 'paver' */) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gPR;')
       .replace('#include <normal_fragment_maps>', 'vec3 mapN = gPN; normal = normalize(tbn * mapN);');
   };
-  m.customProgramCacheKey = () => 'pave-v2-' + kind;
+  m.customProgramCacheKey = () => 'pave-v3-' + kind;
+  return m;
+}
+
+// ------------------------------------------------------------------------------------------- tangent-oriented asphalt roads
+// Ribbon geometry: uv.x = lateral metres from spline centreline, uv.y = cumulative metres along spline.
+// aRoad = vec4(halfWidth, endFade, roadSeed, lanesFlag).
+export function makeRoadMaterial(anisotropy = 8) {
+  const pbr = loadPBR('asphalt', anisotropy);
+  const m = new THREE.MeshStandardMaterial({
+    normalMap: flatNormalTexture(),
+    color: 0xffffff, roughness: 1.0, metalness: 0.0,
+    normalScale: new THREE.Vector2(1.32, 1.32),
+    envMapIntensity: 0.36,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+  });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uRoadDiff = { value: pbr.map };
+    shader.uniforms.uRoadNor = { value: pbr.normalMap };
+    shader.uniforms.uRoadRough = { value: pbr.roughnessMap };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aRoad;\nvarying vec4 vRoad;\nvarying vec2 vRUv;\nvarying vec3 vRWP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = aRoad; vRUv = uv; vRWP = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+${GLSL_COMMON}
+uniform sampler2D uRoadDiff;
+uniform sampler2D uRoadNor;
+uniform sampler2D uRoadRough;
+varying vec4 vRoad;
+varying vec2 vRUv;
+varying vec3 vRWP;
+float gRoadRough = 0.85;
+vec3 gRoadN = vec3(0.0, 0.0, 1.0);
+// tangent-aligned asphalt sample: keeps the spline orientation intact while randomly shifting along V across 5 m bands so straightaways never visibly repeat
+vec4 roadDiffSample(vec2 p, float seed, out vec3 norOut, out float rghOut){
+  vec2 uv = p * 0.4;                                // 2.5 m physical tile
+  vec2 dx = dFdx(uv), dy = dFdy(uv);
+  float band = floor(uv.y * 0.5);                   // shift every 5 m along the road
+  float fy = fract(uv.y * 0.5);
+  float w = smoothstep(0.32, 0.68, fy);
+  vec2 o0 = vec2(hash11(band * 13.7 + seed * 31.0), hash11(band * 29.3 + seed * 17.0));
+  vec2 o1 = vec2(hash11((band + 1.0) * 13.7 + seed * 31.0), hash11((band + 1.0) * 29.3 + seed * 17.0));
+  vec2 u0 = uv + o0, u1 = uv + o1;
+  vec4 c0 = textureGrad(uRoadDiff, u0, dx, dy), c1 = textureGrad(uRoadDiff, u1, dx, dy);
+  vec3 n0 = textureGrad(uRoadNor, u0, dx, dy).xyz * 2.0 - 1.0;
+  vec3 n1 = textureGrad(uRoadNor, u1, dx, dy).xyz * 2.0 - 1.0;
+  float r0 = textureGrad(uRoadRough, u0, dx, dy).g;
+  float r1 = textureGrad(uRoadRough, u1, dx, dy).g;
+  norOut = mix(n0, n1, w);
+  rghOut = mix(r0, r1, w);
+  return mix(c0, c1, w);
+}
+`)
+      .replace('#include <map_fragment>', `{
+        float hw = max(vRoad.x, 1.0);
+        float endFade = vRoad.y;
+        float seed = vRoad.z;
+        float twoLane = vRoad.w;
+        float u = vRUv.x, v = vRUv.y;
+        float au = abs(u);
+        float lat = clamp(au / hw, 0.0, 1.0);
+
+        vec3 texN; float texR;
+        vec4 baseTex = roadDiffSample(vRUv, seed, texN, texR);
+        vec3 col = baseTex.rgb;
+        float rgh = clamp(texR * 0.92 + 0.14, 0.55, 0.96);
+
+        // world-space macro weathering (continuous across intersections and matching parking lots)
+        vec2 wp = vec2(vRWP.x, -vRWP.z);
+        float macro = 0.84 + 0.32 * fbm2(wp * 0.014 + 7.0);
+        float aN = fbm2(wp * 0.045 + 31.0);
+        float patchM = smoothstep(0.58, 0.64, aN) - smoothstep(0.74, 0.80, aN);        // darker sealcoat repair patches
+        float oilM = smoothstep(0.66, 0.84, fbm2(wp * 0.22 + 5.0));
+        col *= vec3(1.02, 0.97, 0.91) * (0.92 + 0.18 * macro) * (1.0 - 0.16 * patchM) * (1.0 - 0.10 * oilM);
+
+        // 1) tangent-aligned wheel-path tire tracks & polished lane wear
+        float trackFade = endFade * smoothstep(2.4, 3.2, hw);
+        float laneCenter = twoLane > 0.5 ? hw * 0.48 : 0.0;
+        float trackHalf = twoLane > 0.5 ? min(0.76, hw * 0.22) : min(0.78, hw * 0.34);
+        float dL = abs(au - (laneCenter - trackHalf));
+        float dR = abs(au - (laneCenter + trackHalf));
+        float wheel = max(exp(-(dL * dL) / 0.14), exp(-(dR * dR) / 0.14)) * trackFade;
+        float wearAlong = 0.65 + 0.35 * vnoise2(vec2(v * 0.055 + seed * 9.0, 2.3));
+        float wheelW = wheel * wearAlong;
+        col *= 1.0 - 0.12 * wheelW;                                                    // subtle rubber darkening
+        rgh -= 0.12 * wheelW;                                                          // subtle tire-polished sheen
+
+        // faint darker oil-drip strip along the middle of each travel lane
+        float midLane = exp(-pow((au - laneCenter) / 0.38, 2.0)) * trackFade * (0.4 + 0.6 * vnoise2(vec2(v * 0.14 + seed * 5.0, 7.1)));
+        col *= 1.0 - 0.07 * midLane;
+        rgh -= 0.04 * midLane;
+
+        // 2) longitudinal paving cold-joint / centreline seam & meandering tar-sealed cracks (screen-space AA so thin lines never shimmer)
+        float fwR = max(0.010, length(fwidth(vRUv)) * 0.75);
+        float crackVis = 1.0 - smoothstep(0.06, 0.24, fwR);
+        float seamWarp = (vnoise2(vec2(v * 0.22 + seed * 11.0, 1.3)) - 0.5) * 0.08;
+        float centerSeam = (1.0 - smoothstep(0.008, 0.028 + fwR, abs(u + seamWarp))) * twoLane * endFade * crackVis;
+        // stochastic meandering tar cracks along the road direction
+        float crackBand = floor(v / 14.0);
+        float hasCrack = step(0.45, hash11(crackBand * 5.7 + seed * 19.0));
+        float crackU = (hash11(crackBand * 11.3 + seed * 7.0) - 0.5) * hw * 1.45;
+        float cWarp = (fbm2(vec2(v * 0.22 + seed * 3.0, crackBand * 4.1)) - 0.5) * 0.60 + (vnoise2(vec2(v * 2.1, crackBand)) - 0.5) * 0.07;
+        float cDist = abs(u - crackU - cWarp);
+        float cEnv = smoothstep(0.0, 2.0, fract(v / 14.0) * 14.0) * (1.0 - smoothstep(12.0, 14.0, fract(v / 14.0) * 14.0));
+        float tarLine = (1.0 - smoothstep(0.009, 0.030 + fwR, cDist)) * hasCrack * cEnv * endFade * crackVis;
+
+        // occasional transverse thermal contraction cracks (perpendicular to tangent)
+        float tCell = floor(v / 11.5);
+        float tHas = step(0.68, hash11(tCell * 9.1 + seed * 23.0));
+        float tPos = (0.2 + 0.6 * hash11(tCell * 3.7 + seed * 13.0)) * 11.5;
+        float tWarp = (vnoise2(vec2(u * 0.9, tCell * 5.0)) - 0.5) * 0.28 + (vnoise2(vec2(u * 4.0, tCell)) - 0.5) * 0.05;
+        float tCrack = (1.0 - smoothstep(0.008, 0.026 + fwR, abs(mod(v, 11.5) - tPos + tWarp))) * tHas * smoothstep(0.96, 0.72, lat) * endFade * crackVis;
+
+        float tar = clamp(max(centerSeam * 0.52, max(tarLine, tCrack * 0.85)), 0.0, 1.0);
+        col = mix(col, vec3(0.048, 0.046, 0.044), tar * 0.78);
+        rgh = mix(rgh, 0.56, tar * 0.75);                                              // matte-satin aged bitumen tar sealant
+
+        // 3) shoulder / gutter-edge dust, fine grit & drainage darkening
+        float dust = smoothstep(0.76, 1.0, lat) * (0.55 + 0.45 * vnoise2(vec2(v * 0.35 + seed * 4.0, u * 1.4)));
+        col = mix(col, col * vec3(1.16, 1.13, 1.06) + vec3(0.025, 0.022, 0.017), dust * 0.42);
+        rgh = mix(rgh, 0.95, dust * 0.5);
+        float drain = exp(-pow((lat - 0.88) / 0.07, 2.0)) * endFade * (0.5 + 0.5 * vnoise2(vec2(v * 0.25, 9.0)));
+        col *= 1.0 - 0.10 * drain;
+
+        // 4) near-camera smooth aggregate variation (Nyquist-filtered so it never shimmers during motion)
+        float gd = length(cameraPosition - vRWP);
+        if (gd < 28.0) {
+          float nearK = (1.0 - smoothstep(8.0, 28.0, gd)) * (1.0 - smoothstep(0.015, 0.055, fwR));
+          float grit = vnoise2(vRUv * 18.0);
+          col *= 1.0 + (grit - 0.5) * 0.10 * nearK;
+          rgh -= smoothstep(0.72, 0.94, grit) * 0.10 * nearK;
+        }
+
+        // subtle road crown tilt across the road width + tar-bead normal ridge
+        float crownTilt = (u / hw) * 0.045;
+        vec3 nOut = texN;
+        nOut.xy *= normalScale;
+        nOut.x += crownTilt;
+        nOut.xy *= (1.0 - tar * 0.5);
+        gRoadN = normalize(vec3(nOut.xy, max(nOut.z, 0.25)));
+        gRoadRough = clamp(rgh, 0.28, 0.97);
+        diffuseColor.rgb = col;
+      }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRoadRough;')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(tbn * gRoadN);');
+  };
+  m.customProgramCacheKey = () => 'road-tangent-v1';
   return m;
 }
 

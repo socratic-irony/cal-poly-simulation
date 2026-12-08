@@ -4,7 +4,11 @@ import json, os, sys, urllib.request
 UA = {"User-Agent": "campus-model-builder/0.1"}
 OUT = os.path.join(os.path.dirname(__file__), "..", "public", "textures")
 RES = "1k"
-HIRES = {"plaster_white", "concrete_smooth", "concrete_panels", "concrete_slab", "concrete_light", "stucco_cream", "stucco_sand", "bark_oak", "bark_euc"}  # walls/bark seen up close: 2k
+HIRES = {
+    "plaster_white", "concrete_smooth", "concrete_panels", "concrete_slab", "concrete_light",
+    "stucco_cream", "stucco_sand", "bark_oak", "bark_euc", "bark_pine", "bark_light", "bark_palm",
+    "asphalt", "sidewalk", "pavers", "gravel", "farm_soil", "dry_ground",
+}  # walls, bark, roads, plazas, ground seen up close: 2k
 
 # name used by the app -> Poly Haven asset id
 ASSETS = {
@@ -24,8 +28,8 @@ ASSETS = {
     "roof_clay": "clay_roof_tiles_02",
     "roof_clay_dark": "clay_roof_tiles_03",
     "roof_grey": "grey_roof_01",
-    "asphalt": "asphalt_02",
-    "sidewalk": "concrete_floor_01",
+    "asphalt": "asphalt_04",
+    "sidewalk": "concrete_pavement_02",
     "pavers": "concrete_pavers",
     "dry_ground": "dry_ground_01",
     "farm_soil": "farm_soil",
@@ -59,9 +63,7 @@ for name, pid in ASSETS.items():
             res = "2k" if name in HIRES else RES
             url = files[key][res]["jpg"]["url"]
             dest = os.path.join(d, f"{short}.jpg")
-            if res == "2k" and os.path.exists(dest) and os.path.getsize(dest) < 900_000 and short == "diff":
-                os.remove(dest)
-            if res == "2k" and os.path.exists(dest) and short != "diff" and not os.path.exists(dest + ".2k"):
+            if res == "2k" and os.path.exists(dest) and not os.path.exists(dest + ".2k"):
                 os.remove(dest)
             if not os.path.exists(dest):
                 open(dest, "wb").write(get(url, True))

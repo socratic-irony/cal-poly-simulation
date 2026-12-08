@@ -26,7 +26,7 @@ class Quads {
 
 export function buildRoadMarks(data, hf) {
   const white = new Quads(), yellow = new Quads(), blue = new Quads();
-  const LIFT = 0.035;
+  const LIFT = 0.074;
   const P = (x, z) => [x, hf.surface(x, z) + LIFT, z];
 
   // thin quad from segment a->b with width w
@@ -140,13 +140,19 @@ export function buildRoadMarks(data, hf) {
 
   const group = new THREE.Group(); group.name = 'roadmarks';
   const mk = (color, rough) => {
-    const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 });
     m.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPW = position;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;\nfloat ph(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }\nfloat pn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(ph(i),ph(i+vec2(1,0)),f.x), mix(ph(i+vec2(0,1)),ph(i+vec2(1,1)),f.x), f.y); }')
-        .replace('#include <map_fragment>', '#include <map_fragment>\nfloat wear = 0.62 + 0.38 * smoothstep(0.25, 0.7, pn(vPW.xz * 1.7) * 0.6 + pn(vPW.xz * 9.0) * 0.4);\ndiffuseColor.rgb *= wear;');
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float fw = length(fwidth(vPW.xz));
+          float hiK = 1.0 - smoothstep(0.02, 0.09, fw);
+          float nLo = pn(vPW.xz * 1.4), nHi = pn(vPW.xz * 6.5);
+          float wear = 0.72 + 0.28 * smoothstep(0.22, 0.72, nLo * 0.68 + nHi * 0.32 * hiK);
+          diffuseColor.rgb *= wear;
+          diffuseColor.a = mix(0.88, smoothstep(0.08, 0.38, nLo * 0.65 + nHi * 0.35) * 0.92, hiK);`);
     };
-    m.customProgramCacheKey = () => 'paint';
+    m.customProgramCacheKey = () => 'paint-v3';
     return m;
   };
   group.add(white.mesh(mk(0xf1efe6, 0.75), 'paint-white'));

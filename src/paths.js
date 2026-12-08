@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { makePavementMaterial, makeDesirePathMaterial } from './shading.js';
+import { makePavementMaterial, makeDesirePathMaterial, makeRoadMaterial } from './shading.js';
 import { rng, pointInRing } from './util.js';
 import { SPLAT } from './ground.js';
 
 // ---------------------------------------------------------------------------------------------
-// Real pavement geometry: concrete sidewalks with control joints, paver plazas, stair treads,
-// raised street curbs (with driveway/intersection openings) and worn "desire path" shortcuts.
+// Real pavement geometry: tangent-oriented asphalt roads, concrete sidewalks with control joints,
+// paver plazas, stair treads, raised street curbs (with driveway/intersection openings) and worn
+// "desire path" shortcuts.
 // ---------------------------------------------------------------------------------------------
 
 class Strip {
@@ -21,6 +22,74 @@ class Strip {
     g.setIndex(this.idx); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat); m.name = name; m.receiveShadow = true; m.castShadow = false; m.frustumCulled = true;
     return m;
+  }
+}
+
+class RoadStrip {
+  constructor() { this.pos = []; this.nor = []; this.uv = []; this.road = []; this.idx = []; }
+  vert(x, y, z, nx, ny, nz, u, v, hw, endFade, seed, twoLane) {
+    const i = this.pos.length / 3;
+    this.pos.push(x, y, z); this.nor.push(nx, ny, nz); this.uv.push(u, v);
+    this.road.push(hw, endFade, seed, twoLane);
+    return i;
+  }
+  mesh(mat, name) {
+    if (!this.pos.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('aRoad', new THREE.Float32BufferAttribute(this.road, 4));
+    g.setIndex(this.idx); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat); m.name = name; m.receiveShadow = true; m.castShadow = false; m.frustumCulled = true;
+    return m;
+  }
+}
+
+// adaptive decimation for smooth spline polylines: keeps tight points on curves, coarsens long straights to ~maxStep
+function decimateSpline(pts, maxStep = 2.4) {
+  if (pts.length <= 2) return pts;
+  const out = [pts[0]];
+  let last = pts[0];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i], nxt = pts[i + 1];
+    const d = Math.hypot(p.x - last.x, p.z - last.z);
+    if (d >= maxStep) { out.push(p); last = p; continue; }
+    const l0 = Math.hypot(p.x - last.x, p.z - last.z), l1 = Math.hypot(nxt.x - p.x, nxt.z - p.z);
+    if (l0 > 0.25 && l1 > 0.25) {
+      const cos = ((p.x - last.x) * (nxt.x - p.x) + (p.z - last.z) * (nxt.z - p.z)) / (l0 * l1);
+      if (cos < 0.996) { out.push(p); last = p; }
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function addRoadRibbon(strip, pts, hw, hf, lift, seed, twoLane) {
+  frames(pts);
+  const totalS = pts[pts.length - 1].s || 1;
+  const edge = 0.16;
+  // Subdivide across the road width so the ribbon hugs the 4 m terrain grid cleanly with zero poking or z-fighting
+  const nSpan = Math.max(2, Math.min(5, Math.ceil((2 * hw) / 2.2)));
+  const cols = [[-hw - edge, 0]];
+  for (let k = 0; k <= nSpan; k++) cols.push([-hw + (2 * hw * k) / nSpan, 1]);
+  cols.push([hw + edge, 0]);
+  const nCols = cols.length;
+  let prev = null;
+  for (let pi = 0; pi < pts.length; pi++) {
+    const p = pts[pi];
+    const dEnd = Math.min(p.s, totalS - p.s);
+    const endFade = Math.min(1, dEnd / 2.2);
+    const row = [];
+    for (const [off, top] of cols) {
+      const o = off * p.m;
+      const x = p.x + p.nx * o, z = p.z + p.nz * o;
+      const y = hf.surface(x, z) + (top ? lift : -0.07);
+      const n = hf.normalAt(x, z, 2);
+      row.push(strip.vert(x, y, z, n.x, n.y, n.z, off, p.s, hw, endFade, seed, twoLane));
+    }
+    if (prev) for (let c = 0; c < nCols - 1; c++) { const a = prev[c], b = prev[c + 1], d = row[c], e = row[c + 1]; strip.idx.push(a, b, d, b, e, d); }
+    prev = row;
   }
 }
 
@@ -55,38 +124,62 @@ function frames(pts) {
 }
 
 // sloped-edge ribbon: [ground edge | top edge .... top edge | ground edge]
-function addRibbon(strip, pts, hw, hf, lift, edge = 0.07, vOff = 0) {
+// Subdivided across width and using true terrain normals so walkways never sawtooth or clip through slopes.
+function addRibbon(strip, pts, hw, hf, lift, edge = 0.09, vOff = 0) {
   frames(pts);
-  const cols = [[-hw - edge, 0], [-hw, 1], [hw, 1], [hw + edge, 0]];
+  const nSpan = Math.max(1, Math.min(4, Math.ceil((2 * hw) / 1.35)));
+  const cols = [];
+  if (edge > 0) cols.push([-hw - edge, 0]);
+  for (let k = 0; k <= nSpan; k++) cols.push([-hw + (2 * hw * k) / nSpan, 1]);
+  if (edge > 0) cols.push([hw + edge, 0]);
+  const nCols = cols.length;
   let prev = null;
   for (const p of pts) {
     const row = [];
     for (const [off, top] of cols) {
       const o = off * p.m;
       const x = p.x + p.nx * o, z = p.z + p.nz * o;
-      const y = hf.surface(x, z) + (top ? lift : 0.0);
-      row.push(strip.vert(x, y, z, 0, 1, 0, off, p.s + vOff, hw));
+      const y = hf.surface(x, z) + (top ? lift : -0.075);
+      const n = hf.normalAt(x, z, 2);
+      row.push(strip.vert(x, y, z, n.x, n.y, n.z, off, p.s + vOff, hw));
     }
-    if (prev) for (let c = 0; c < 3; c++) { const a = prev[c], b = prev[c + 1], d = row[c], e = row[c + 1]; strip.idx.push(a, b, d, b, e, d); }
+    if (prev) for (let c = 0; c < nCols - 1; c++) { const a = prev[c], b = prev[c + 1], d = row[c], e = row[c + 1]; strip.idx.push(a, b, d, b, e, d); }
     prev = row;
   }
 }
 
-export function buildPavements(data, hf) {
-  const walk = new Strip(), steps = new Strip(), paver = new Strip(), curb = new Strip();
-  let nWalk = 0, nCurb = 0;
+export function buildPavements(data, hf, anisotropy = 8) {
+  const walk = new Strip(), steps = new Strip(), paver = new Strip(), curb = new Strip(), road = new RoadStrip();
+  let nWalk = 0, nCurb = 0, nRoad = 0;
 
-  // ---- sidewalks, paths, stairs
-  let lift = 0.05;
+  // ---- tangent-oriented asphalt road ribbons (lower priority first, major roads cleanly above minor at junctions)
+  const majorHw = new Set(['trunk', 'primary', 'secondary', 'tertiary']);
+  const roadList = data.roads.filter((r) => r.k === 'road' && !r.br && r.w >= 3.0);
+  const roadPri = (r) => majorHw.has(r.hw) ? 3 : (r.nm && r.sv !== 'parking_aisle' && r.sv !== 'driveway') ? 2 : 1;
+  roadList.sort((a, b) => roadPri(a) - roadPri(b) || a.w - b.w);
+  for (let ri = 0; ri < roadList.length; ri++) {
+    const r = roadList[ri];
+    const pts0 = resample(r.p, 1.5); if (pts0.length < 2) continue;
+    const pts = decimateSpline(pts0, 2.2);
+    const pri = roadPri(r);
+    // Clean vertical layering (0.030..0.060 m) so overlapping roads & terrain never z-fight when orbiting
+    const lift = 0.022 + pri * 0.009 + (ri % 5) * 0.0022;
+    const twoLane = r.w >= 6.0 && r.sv !== 'parking_aisle' && r.sv !== 'driveway' ? 1.0 : 0.0;
+    addRoadRibbon(road, pts, r.w / 2, hf, lift, ((ri * 137) % 997) / 997, twoLane);
+    nRoad++;
+  }
+
+  // ---- sidewalks, paths, stairs (cleanly above roads & gutters)
+  let lift = 0.075;
   for (const r of data.roads) {
     if (r.k === 'walk') {
-      const pts = resample(r.p, 1.6); if (pts.length < 2) continue;
-      lift = 0.045 + (nWalk % 5) * 0.004;                 // tiny offsets so overlapping paths don't z-fight
+      const pts = resample(r.p, 1.4); if (pts.length < 2) continue;
+      lift = 0.072 + (nWalk % 5) * 0.005;                 // clear separation so overlapping paths don't z-fight
       addRibbon(r.sf === 'paver' ? paver : walk, pts, r.w / 2, hf, lift);
       nWalk++;
     } else if (r.k === 'steps') {
       const pts = resample(r.p, 1.0); if (pts.length < 2) continue;
-      addRibbon(steps, pts, r.w / 2, hf, 0.07);
+      addRibbon(steps, pts, r.w / 2, hf, 0.088);
     }
   }
 
@@ -130,11 +223,11 @@ export function buildPavements(data, hf) {
         curb.vert(x + ox, yg + CH, z + oz, 0, 1, 0, CW - 0.02, p.s, CW),
         curb.vert(x + ox, yg - 0.04, z + oz, p.nx * sgn, 0, p.nz * sgn, CW, p.s, CW),
       ];
-      // concrete gutter pan on the street side of the curb (jointed like the sidewalk slabs)
+      // concrete gutter pan on the street side of the curb (sits cleanly above road ribbons to prevent z-fighting)
       {
         const GW = 0.46, gx = -p.nx * sgn, gz = -p.nz * sgn;                 // unit vector toward the road centre
         const ax = x + gx * CW * 0.5 * p.m, az = z + gz * CW * 0.5 * p.m, bx = ax + gx * GW, bz = az + gz * GW;
-        rowV.push(curb.vert(ax, hf.surface(ax, az) + 0.022, az, 0, 1, 0, -GW / 2, p.s, GW / 2), curb.vert(bx, hf.surface(bx, bz) + 0.022, bz, 0, 1, 0, GW / 2, p.s, GW / 2));
+        rowV.push(curb.vert(ax, hf.surface(ax, az) + 0.066, az, 0, 1, 0, -GW / 2, p.s, GW / 2), curb.vert(bx, hf.surface(bx, bz) + 0.066, bz, 0, 1, 0, GW / 2, p.s, GW / 2));
       }
       if (prev) {
         for (let c = 0; c < 3; c++) { const a0 = prev[c], b0 = prev[c + 1], d0 = rowV[c], e0 = rowV[c + 1]; curb.idx.push(a0, d0, b0, b0, d0, e0); }
@@ -163,12 +256,13 @@ export function buildPavements(data, hf) {
 
   const group = new THREE.Group(); group.name = 'pavements';
   const add = (strip, mat, name) => { const m = strip.mesh(mat, name); if (m) group.add(m); };
+  add(road, makeRoadMaterial(anisotropy), 'roads');
   add(walk, makePavementMaterial('walk'), 'sidewalks');
   add(paver, makePavementMaterial('paver'), 'pavers');
   add(steps, makePavementMaterial('steps'), 'steps');
   const curbMat = makePavementMaterial('walk'); curbMat.side = THREE.DoubleSide;
   add(curb, curbMat, 'curbs');
-  return { group, nWalk, nCurb };
+  return { group, nWalk, nCurb, nRoad };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -241,7 +335,7 @@ export function buildDesirePaths(data, hf, doors, splat = null) {
       const x = a * A[0] + b * C[0] + c * B[0], z = a * A[1] + b * C[1] + c * B[1];
       s += Math.hypot(x - px, z - pz); px = x; pz = z; pts.push({ x, z, s });
     }
-    addRibbon(strip, pts, t.w, hf, 0.025, 0.0);
+    addRibbon(strip, pts, t.w, hf, 0.036, 0.0);
   }
   const group = new THREE.Group(); group.name = 'desire-paths';
   const m = strip.mesh(makeDesirePathMaterial(), 'desire-paths'); if (m) { m.renderOrder = 1; group.add(m); }

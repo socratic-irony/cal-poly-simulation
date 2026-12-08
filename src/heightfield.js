@@ -1,6 +1,104 @@
 import * as THREE from 'three';
 
-// Bilinear height lookup over the two terrain grids (core = 8 m, outer = 40 m).
+// Bilinear height lookup over the two terrain grids (core = 4 m, outer = 12 m).
+// Also smooths high-frequency 4 m LiDAR sawtooth artifacts along roads, sidewalks, plazas, and
+// post-2018 construction pads so walkways and roads never ride choppy diagonal staircase ridges.
+export function smoothTerrainCore(meta, coreArr, data) {
+  const g = meta.core, n = g.n, step = g.step, half = g.half;
+  const orig = new Float32Array(coreArr);
+  const mask = new Uint8Array(n * n); // 1 = road/walk/plaza corridor, 2 = post-2018 construction pad apron
+
+  const markDisc = (x, z, r, val) => {
+    const cr = Math.ceil(r / step);
+    const ci = Math.round((x + half) / step), cj = Math.round((z + half) / step);
+    const r2 = r * r;
+    const i0 = Math.max(1, ci - cr), i1 = Math.min(n - 2, ci + cr);
+    const j0 = Math.max(1, cj - cr), j1 = Math.min(n - 2, cj + cr);
+    for (let j = j0; j <= j1; j++) {
+      const dz = (-half + j * step) - z;
+      const row = j * n;
+      for (let i = i0; i <= i1; i++) {
+        const dx = (-half + i * step) - x;
+        if (dx * dx + dz * dz <= r2 && mask[row + i] < val) mask[row + i] = val;
+      }
+    }
+  };
+
+  if (data && data.roads) {
+    for (const r of data.roads) {
+      if (r.br || (r.k !== 'road' && r.k !== 'walk' && r.k !== 'steps' && r.k !== 'crossing')) continue;
+      const p = r.p;
+      const rad = Math.max(5.5, (r.w || 2) * 0.5 + 4.5);
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const ax = p[i], az = p[i + 1], bx = p[i + 2], bz = p[i + 3];
+        const L = Math.hypot(bx - ax, bz - az);
+        const segs = Math.max(1, Math.ceil(L / 3.0));
+        for (let k = 0; k <= segs; k++) {
+          const t = k / segs;
+          markDisc(ax + (bx - ax) * t, az + (bz - az) * t, rad, 1);
+        }
+      }
+    }
+  }
+  // Smooth & grade the 2018 construction-era dirt mound right around Vista Grande Dining Complex (opened 2020)
+  if (data && data.buildings) {
+    for (const b of data.buildings) {
+      if (!b.n || !/Vista Grande Dining Complex/i.test(b.n)) continue;
+      const P = b.p, m = P.length / 2;
+      let cx = 0, cz = 0;
+      for (let i = 0; i < m; i++) { cx += P[i * 2]; cz += P[i * 2 + 1]; }
+      cx /= m; cz /= m;
+      markDisc(cx, cz, 56, 2);
+      // gently blend the construction dirt pile inside the immediate building terrace (r < 34 m) toward the finished pad (~22.6 m)
+      const ci = Math.round((cx + half) / step), cj = Math.round((cz + half) / step), cr = Math.ceil(40 / step);
+      for (let j = Math.max(1, cj - cr); j <= Math.min(n - 2, cj + cr); j++) {
+        for (let i = Math.max(1, ci - cr); i <= Math.min(n - 2, ci + cr); i++) {
+          const d = Math.hypot((-half + i * step) - cx, (-half + j * step) - cz);
+          if (d >= 40) continue;
+          const k = j * n + i;
+          const w = Math.pow(Math.max(0, 1 - d / 40), 1.6) * 0.72;
+          if (coreArr[k] > 22.8) coreArr[k] = coreArr[k] * (1 - w) + 22.6 * w;
+        }
+      }
+    }
+  }
+
+  const tmp = new Float32Array(coreArr.length);
+  for (let pass = 0; pass < 4; pass++) {
+    tmp.set(coreArr);
+    for (let j = 1; j < n - 1; j++) {
+      const r0 = (j - 1) * n, r1 = j * n, r2 = (j + 1) * n;
+      for (let i = 1; i < n - 1; i++) {
+        const k = r1 + i;
+        const h = coreArr[k];
+        const avg = (
+          (coreArr[r1 + i - 1] + coreArr[r1 + i + 1] + coreArr[r0 + i] + coreArr[r2 + i]) * 4 +
+          (coreArr[r0 + i - 1] + coreArr[r0 + i + 1] + coreArr[r2 + i - 1] + coreArr[r2 + i + 1])
+        ) * 0.05;
+        const diff = avg - h;
+        const mk = mask[k];
+        let alpha = 0;
+        if (mk === 2) {
+          alpha = 0.62;
+        } else if (mk === 1) {
+          // strong corridor smoothing on roads/sidewalks (removes 4 m diagonal sawtooth steps)
+          alpha = pass < 3 ? 0.54 : 0.35;
+        } else if (pass < 2 && Math.abs(diff) > 0.14) {
+          // outside corridors: only damp sharp 1-cell LiDAR spikes, keeping natural hills intact
+          alpha = 0.38 * Math.min(1, (Math.abs(diff) - 0.14) / 0.35);
+        }
+        if (alpha > 0) {
+          const maxDelta = mk === 2 ? 2.4 : 0.95;
+          const next = h + diff * alpha;
+          const dOrig = next - orig[k];
+          tmp[k] = Math.abs(dOrig) > maxDelta ? orig[k] + Math.sign(dOrig) * maxDelta : next;
+        }
+      }
+    }
+    coreArr.set(tmp);
+  }
+}
+
 export class Heightfield {
   constructor(meta, coreArr, outerArr, farArr = null) {
     this.farArr = farArr;

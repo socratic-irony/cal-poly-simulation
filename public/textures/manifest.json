@@ -91,17 +91,17 @@
   ]
  },
  "asphalt": {
-  "id": "asphalt_02",
+  "id": "asphalt_04",
   "size": [
-   3.0,
-   3.0
+   2.5,
+   2.5
   ]
  },
  "sidewalk": {
-  "id": "concrete_floor_01",
+  "id": "concrete_pavement_02",
   "size": [
-   2.0,
-   2.0
+   3.6,
+   3.6
   ]
  },
  "pavers": {

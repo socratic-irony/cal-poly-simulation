@@ -121,7 +121,7 @@ export function rasterizeGround(data, gcImg = null) {
 
 // ------------------------------------------------------------------ texture arrays
 const LAYERS = [
-  ['grass_lawn', 2.0], ['grass_wild', 2.4], ['asphalt', 3.0], ['sidewalk', 2.0],
+  ['grass_lawn', 2.0], ['grass_wild', 2.4], ['asphalt', 2.5], ['sidewalk', 3.6],
   ['pavers', 1.92], ['gravel', 3.0], ['farm_soil', 2.0], ['dry_ground', 4.0],
 ];
 
@@ -141,20 +141,29 @@ export async function buildGroundArrays(size = 1024) {
   const meanCol = new Array(n).fill(null).map(() => new THREE.Vector3(0.1, 0.1, 0.1));
   const diff = new Uint8Array(size * size * 4 * n);
   const nor = new Uint8Array(size * size * 4 * n);
+  const npix = size * size;
   await Promise.all(LAYERS.map(async ([name], i) => {
     const [d, nm, r] = await Promise.all([
       loadLayerImageData(name, 'diff.jpg', size), loadLayerImageData(name, 'nor.jpg', size), loadLayerImageData(name, 'rough.jpg', size),
     ]);
-    const off = i * size * size * 4;
-    { let sr = 0, sg = 0, sb = 0, cnt = 0; for (let p = 0; p < size * size; p += 5) { sr += LIN[d[p * 4]]; sg += LIN[d[p * 4 + 1]]; sb += LIN[d[p * 4 + 2]]; cnt++; } meanCol[i].set(sr / cnt, sg / cnt, sb / cnt); }
+    const off = i * npix * 4;
+    let sr = 0, sg = 0, sb = 0, mr = 0, mg = 0, cnt = 0;
+    for (let p = 0; p < npix; p += 17) {
+      const q = p * 4;
+      sr += LIN[d[q]]; sg += LIN[d[q + 1]]; sb += LIN[d[q + 2]];
+      mr += nm[q]; mg += nm[q + 1];
+      cnt++;
+    }
+    meanCol[i].set(sr / cnt, sg / cnt, sb / cnt);
     // re-centre the normal map (a few Poly Haven maps carry a constant tilt that would flip sign with the anti-tiling mirrors)
-    let mr = 0, mg = 0; for (let p = 0; p < size * size; p++) { mr += nm[p * 4]; mg += nm[p * 4 + 1]; }
-    const dr = 128 - mr / (size * size), dg = 128 - mg / (size * size);
-    for (let p = 0; p < size * size; p++) { nm[p * 4] = Math.max(0, Math.min(255, nm[p * 4] + dr)); nm[p * 4 + 1] = Math.max(0, Math.min(255, nm[p * 4 + 1] + dg)); }
-    for (let p = 0; p < size * size; p++) {
-      diff[off + p * 4] = d[p * 4]; diff[off + p * 4 + 1] = d[p * 4 + 1]; diff[off + p * 4 + 2] = d[p * 4 + 2];
-      diff[off + p * 4 + 3] = r[p * 4];            // roughness packed in alpha
-      nor[off + p * 4] = nm[p * 4]; nor[off + p * 4 + 1] = nm[p * 4 + 1]; nor[off + p * 4 + 2] = nm[p * 4 + 2]; nor[off + p * 4 + 3] = 255;
+    const dr = Math.round(128 - mr / cnt), dg = Math.round(128 - mg / cnt);
+    for (let p = 0, q = 0, o = off; p < npix; p++, q += 4, o += 4) {
+      diff[o] = d[q]; diff[o + 1] = d[q + 1]; diff[o + 2] = d[q + 2];
+      diff[o + 3] = r[q];            // roughness packed in alpha
+      const nr = nm[q] + dr, ng = nm[q + 1] + dg;
+      nor[o] = nr < 0 ? 0 : nr > 255 ? 255 : nr;
+      nor[o + 1] = ng < 0 ? 0 : ng > 255 ? 255 : ng;
+      nor[o + 2] = nm[q + 2]; nor[o + 3] = 255;
     }
   }));
   const mk = (data, srgb) => {
@@ -290,11 +299,26 @@ vec3 norNT(int L, vec2 uvw, vec2 dxw, vec2 dyw){
   vec3 nd = textureGrad(uNor, vec3(uv*ofd.zw + ofd.xy, l), ddx*ofd.zw, ddy*ofd.zw).xyz*2.0-1.0; nd.xy *= ofd.zw;
   return mix(mix(na, nb, b.x), mix(nc, nd, b.x), b.y);
 }
+// campus-grid aligned lookup for structured masonry / plaza tiles (no mirror-smearing across joints)
+const mat2 CAMPUS_ROT = mat2(0.2250, 0.9744, -0.9744, 0.2250);
+vec4 diffGrid(int L, vec2 uvw, vec2 dxw, vec2 dyw){
+  float s = 1.0 / uScale[L];
+  vec2 uv = (CAMPUS_ROT * uvw) * s;
+  return textureGrad(uDiff, vec3(uv, float(L)), (CAMPUS_ROT * dxw) * s, (CAMPUS_ROT * dyw) * s);
+}
+vec3 norGrid(int L, vec2 uvw, vec2 dxw, vec2 dyw){
+  float s = 1.0 / uScale[L];
+  vec2 uv = (CAMPUS_ROT * uvw) * s;
+  vec3 n = textureGrad(uNor, vec3(uv, float(L)), (CAMPUS_ROT * dxw) * s, (CAMPUS_ROT * dyw) * s).xyz * 2.0 - 1.0;
+  n.xy = transpose(CAMPUS_ROT) * n.xy;
+  return n;
+}
 `)
       .replace('#include <map_fragment>', `
 vec2 gp = vec2(vWPos.x, -vWPos.z);
 vec2 gdx = dFdx(gp), gdy = dFdy(gp);
 vec3 Nw = normalize(vWNrm);
+float gd = length(cameraPosition - vWPos);
 vec2 suv = (vec2(vWPos.x, vWPos.z) - uSplatC.xy) / (2.0*uSplatC.z) + 0.5;
 float inSplat = step(0.0, suv.x) * step(suv.x, 1.0) * step(0.0, suv.y) * step(suv.y, 1.0);
 vec2 suvc = clamp(suv, 0.0, 1.0);
@@ -344,17 +368,41 @@ float accum = 0.0;
 }
 #define ADDL(L, W, TINT) ADDM(L, W, TINT, 0.0)
 #define ADDM(L, W, TINT, MK) { if ((W) > 0.003) { vec4 d_ = diffNT(L, gp, gdx, gdy); vec3 n_ = norNT(L, gp, gdx, gdy); col += macroShade(L, d_.rgb, (TINT), (MK)) * (W); rgh += d_.a * (W); nrm += n_ * (W); accum += (W); } }
-// asphalt: soft noise patches (repairs / sealcoat), oil stains, wear - no rectangular regions
-float aN = fbm2(gp * 0.045 + 31.0);
-float aP = smoothstep(0.58, 0.64, aN) - smoothstep(0.74, 0.80, aN);          // repaired patches
-float aS = smoothstep(0.62, 0.8, fbm2(gp * 0.18 + 5.0));                     // darker stains
-vec3 asphTint = vec3(1.0, 0.985, 0.96) * (0.92 + 0.22 * macro) * (1.0 - 0.20 * aP) * (1.0 - 0.14 * aS) * (0.92 + 0.16 * fbm2(gp * 0.5));
-ADDL(2, sA.r, asphTint * vec3(2.55, 2.45, 2.32))      // aged light-grey asphalt: matched to the registered aerial (summer sun)
-ADDL(3, sA.g, vec3(2.75, 2.85, 3.1) * (0.82 + 0.3 * fbm2(gp * 0.25)))   // terrain concrete (aprons, aerial-classified plazas): calibrated vs the aerial
-ADDL(4, sA.b, vec3(2.7, 1.72, 1.36))      // salmon-terracotta concrete pavers (University Union plaza photos)
+// asphalt (parking lots & road base under ribbons): aged California grey asphalt_04 with sealcoat patches & oil spots
+if (sA.r > 0.003) {
+  float aN = fbm2(gp * 0.045 + 31.0);
+  float aP = smoothstep(0.58, 0.64, aN) - smoothstep(0.74, 0.80, aN);
+  float aS = smoothstep(0.64, 0.82, fbm2(gp * 0.22 + 5.0));
+  vec3 asphTint = vec3(0.96, 0.95, 0.94) * (0.90 + 0.20 * macro) * (1.0 - 0.18 * aP) * (1.0 - 0.15 * aS) * (0.93 + 0.14 * fbm2(gp * 0.45));
+  vec4 d_ = diffNT(2, gp, gdx, gdy); vec3 n_ = norNT(2, gp, gdx, gdy);
+  col += d_.rgb * asphTint * sA.r; rgh += mix(d_.a, 0.68, aS * 0.4) * sA.r; nrm += n_ * sA.r; accum += sA.r;
+}
+// terrain concrete (aprons, aerial-classified plazas): campus-grid architectural concrete slabs + stochastic slab variation & grime
+if (sA.g > 0.003) {
+  vec4 d_ = diffGrid(3, gp, gdx, gdy); vec3 n_ = norGrid(3, gp, gdx, gdy);
+  vec2 cgp = CAMPUS_ROT * gp;
+  float slabTone = 0.92 + 0.16 * hash12(floor(cgp / 1.8));
+  float grime = 0.86 + 0.26 * fbm2(gp * 0.22 + 9.0);
+  vec3 cTint = vec3(2.02, 2.05, 2.08) * slabTone * grime;
+  if (gd < 40.0) {
+    float fwC = max(length(gdx), length(gdy));
+    float nearC = (1.0 - smoothstep(14.0, 40.0, gd)) * (1.0 - smoothstep(0.015, 0.06, fwC));
+    float micro = (vnoise2(cgp * 14.0) - 0.5) * 0.08 * nearC;
+    cTint *= 1.0 + micro;
+  }
+  col += d_.rgb * cTint * sA.g; rgh += d_.a * sA.g; nrm += n_ * sA.g; accum += sA.g;
+}
+// terracotta/salmon concrete paver plazas (University Union, Dexter walk): campus-grid crisp pavers with subtle tone scatter
+if (sA.b > 0.003) {
+  vec4 d_ = diffGrid(4, gp, gdx, gdy); vec3 n_ = norGrid(4, gp, gdx, gdy);
+  vec2 cgp = CAMPUS_ROT * gp;
+  float pVar = 0.88 + 0.24 * fbm2(gp * 0.28 + 14.0);
+  float tileJ = 0.95 + 0.10 * hash12(floor(cgp * 3.1));
+  col += d_.rgb * vec3(2.65, 1.68, 1.32) * pVar * tileJ * sA.b; rgh += d_.a * sA.b; nrm += n_ * sA.b; accum += sA.b;
+}
 ADDM(6, sB.r, vec3(1.45, 1.28, 1.05) * (0.8 + 0.5 * fbm2(gp * 0.05)), 1.0)
-// managed lawn: patchy green / straw, worn near paths, desaturated
-{
+// managed lawn: patchy green / straw, worn near paths, mowing stripes, stochastic blade-scale micro-normals
+if (sB.g > 0.003) {
   float lawnN = fbm2(gp * 0.05 + 3.0);
   vec3 g0 = vec3(0.90, 0.92, 0.66), g1 = vec3(1.10, 1.02, 0.70), g2 = vec3(0.74, 0.80, 0.58);
   vec3 lt = mix(g0, g1, smoothstep(0.42, 0.72, lawnN));
@@ -362,21 +410,23 @@ ADDM(6, sB.r, vec3(1.45, 1.28, 1.05) * (0.8 + 0.5 * fbm2(gp * 0.05)), 1.0)
   lt = mix(lt, vec3(1.1, 0.98, 0.7), pave * 0.35 * smoothstep(0.4, 0.8, vnoise2(gp * 0.7)));
   lt = desat(lt * macro * meso, 0.74);
   lt *= vec3(1.18, 1.0, 1.7);
-  // turf detail close to the camera: blade-scale grain, clumps of darker coarse grass, pale thatch and clover patches
-  {
-    float gd = length(cameraPosition - vWPos);
-    float nearK = 1.0 - smoothstep(25.0, 90.0, gd);
-    float blade = vnoise2(gp * 34.0) * 0.6 + vnoise2(gp * vec2(11.0, 13.0) + 5.0) * 0.4;
+  vec3 bladeN = vec3(0.0);
+  if (gd < 90.0) {
+    float fwG = max(length(gdx), length(gdy));
+    float hiFade = 1.0 - smoothstep(0.014, 0.055, fwG);
+    float nearK = (1.0 - smoothstep(24.0, 90.0, gd)) * hiFade;
+    float b1 = vnoise2(gp * 26.0), b2 = vnoise2(gp * 26.0 + vec2(3.7, 8.1));
+    float blade = b1 * 0.6 + vnoise2(gp * vec2(11.0, 13.0) + 5.0) * 0.4;
     lt *= 1.0 + (blade - 0.5) * 0.34 * nearK;
-    float clumpG = smoothstep(0.60, 0.78, fbm2(gp * 0.9 + 17.0));
-    lt = mix(lt, lt * vec3(0.74, 0.90, 0.62), clumpG * 0.55 * (0.4 + 0.6 * nearK));
-    float thatch = smoothstep(0.66, 0.84, fbm2(gp * 0.33 + 41.0));
+    float clumpG = smoothstep(0.58, 0.78, fbm2(gp * 0.9 + 17.0));
+    lt = mix(lt, lt * vec3(0.74, 0.90, 0.62), clumpG * 0.52 * (0.4 + 0.6 * nearK));
+    float thatch = smoothstep(0.65, 0.84, fbm2(gp * 0.33 + 41.0));
     lt = mix(lt, lt * vec3(1.22, 1.13, 0.82), thatch * 0.45);
     float clover = smoothstep(0.72, 0.8, vnoise2(gp * 0.55 + 77.0)) * smoothstep(0.4, 0.7, vnoise2(gp * 6.0));
     lt = mix(lt, lt * vec3(0.62, 1.02, 0.60), clover * 0.5 * nearK);
+    bladeN = vec3((b1 - 0.5) * 0.28, (b2 - 0.5) * 0.28, 0.0) * nearK;
   }
-  // mowing stripes: 1.9 m bands along the campus grid (77 deg, the dominant building orientation); like real turf the bands
-  // swap light/dark with the viewing direction (blades bent toward vs away from the viewer) and vanish seen side-on
+  // mowing stripes: 1.9 m bands along the campus grid (77 deg, the dominant building orientation)
   {
     vec2 wp = vWPos.xz;
     vec2 sd = vec2(0.2250, 0.9744);
@@ -384,15 +434,15 @@ ADDM(6, sB.r, vec3(1.45, 1.28, 1.05) * (0.8 + 0.5 * fbm2(gp * 0.05)), 1.0)
     float fw = fwidth(ph);
     float band = smoothstep(-0.3, 0.3, sin(ph)) * 2.0 - 1.0;
     vec2 vd = normalize(cameraPosition.xz - wp + 1e-4);
-    float dist = length(cameraPosition - vWPos);
-    float k = 0.11 * dot(vd, vec2(-sd.y, sd.x)) * (1.0 - smoothstep(0.5, 1.2, fw)) * (1.0 - smoothstep(110.0, 240.0, dist));   // mower travels along the band
+    float k = 0.12 * dot(vd, vec2(-sd.y, sd.x)) * (1.0 - smoothstep(0.5, 1.2, fw)) * (1.0 - smoothstep(110.0, 240.0, gd));
     lt *= 1.0 + k * band;
   }
-  ADDM(0, sB.g, lt, 0.5)
+  vec4 d_ = diffNT(0, gp, gdx, gdy); vec3 n_ = norNT(0, gp, gdx, gdy) + bladeN;
+  col += macroShade(0, d_.rgb, lt, 0.5) * sB.g; rgh += d_.a * sB.g; nrm += n_ * sB.g; accum += sB.g;
 }
 ADDM(5, sB.b, vec3(1.0, 0.96, 0.9) * (0.8 + 0.4 * fbm2(gp * 0.2)), 1.0)
-// natural hillside: aspect-dependent green<->gold grass, oak-shadow mottling, rock on steep slopes
-{
+// natural hillside & planting beds: aspect-dependent green<->gold grass, mulch/scrub micro-detail, rock on steep slopes
+if (wN > 0.003) {
   float aspect = clamp(-Nw.z * 2.2, -1.0, 1.0);                       // +1 = north-facing (greener / moister)
   float dry = clamp(uDry + (fbm2(gp * 0.0038) - 0.5) * 0.9 - 0.30 * aspect + slope * 0.7, 0.0, 1.0);
   float rock = smoothstep(0.24, 0.42, slope + 0.05 * (fbm2(gp * 0.06) - 0.5));
@@ -401,14 +451,19 @@ ADDM(5, sB.b, vec3(1.0, 0.96, 0.9) * (0.8 + 0.4 * fbm2(gp * 0.2)), 1.0)
   tint *= 0.78 + 0.5 * fbm2(gp * 0.021 + 5.0);
   tint *= 0.86 + 0.28 * fbm2(gp * 0.28);
   tint = desat(tint, 0.78);
-  if (wN > 0.003) {
-    vec4 g_ = diffNT(1, gp, gdx, gdy);
-    vec3 gn_ = norNT(1, gp, gdx, gdy);
-    vec4 r_ = diffNT(7, gp, gdx, gdy);
-    vec3 rn_ = norNT(7, gp, gdx, gdy);
-    vec3 c_ = mix(macroShade(1, g_.rgb, tint, 0.92), macroShade(7, r_.rgb, vec3(0.80, 0.72, 0.62) * (0.9 + 0.2 * meso), 0.8), rock);
-    col += c_ * wN; rgh += mix(g_.a, r_.a, rock) * wN; nrm += mix(gn_, rn_, rock) * wN; accum += wN;
+  vec4 g_ = diffNT(1, gp, gdx, gdy);
+  vec3 gn_ = norNT(1, gp, gdx, gdy);
+  vec4 r_ = diffNT(7, gp, gdx, gdy);
+  vec3 rn_ = norNT(7, gp, gdx, gdy);
+  if (gd < 65.0) {
+    float fwN = max(length(gdx), length(gdy));
+    float nearN = (1.0 - smoothstep(18.0, 65.0, gd)) * (1.0 - smoothstep(0.016, 0.06, fwN));
+    float chip = vnoise2(gp * 18.0);
+    tint *= 1.0 + (chip - 0.5) * 0.28 * nearN;
+    gn_.xy += vec2(chip - 0.5, vnoise2(gp * 18.0 + 6.3) - 0.5) * 0.36 * nearN;
   }
+  vec3 c_ = mix(macroShade(1, g_.rgb, tint, 0.92), macroShade(7, r_.rgb, vec3(0.80, 0.72, 0.62) * (0.9 + 0.2 * meso), 0.8), rock);
+  col += c_ * wN; rgh += mix(g_.a, r_.a, rock) * wN; nrm += mix(gn_, rn_, rock) * wN; accum += wN;
 }
 col /= max(accum, 1e-4); rgh /= max(accum, 1e-4); nrm /= max(accum, 1e-4);
 col *= aoV;
@@ -416,7 +471,7 @@ diffuseColor *= vec4(col, 1.0);
 float gRough = rgh;
 vec3 gNor = normalize(vec3(nrm.xy, max(nrm.z, 0.2)));
 `)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gRough * 0.95 + 0.12, 0.72, 1.0);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gRough * 0.95 + 0.12, 0.70, 1.0);')
       .replace('#include <normal_fragment_maps>', `
 {
   vec3 T_ = normalize(vec3(1.0,0.0,0.0) - Nw * Nw.x);
@@ -426,6 +481,6 @@ vec3 gNor = normalize(vec3(nrm.xy, max(nrm.z, 0.2)));
 }
 `);
   };
-  mat.customProgramCacheKey = () => 'terrain-v5';
+  mat.customProgramCacheKey = () => 'terrain-v6';
   return mat;
 }

@@ -118,30 +118,78 @@ LANDMARK_STYLES.push({
   },
 });
 
-// ---- yakʔitʸutʸu residence halls (Valerio Dewalt Train, 2018): long 4-5 storey bars clad in smooth
-// white panels, paired windows in charcoal frames, and full-height glass lounges ("lanterns") framed in
-// bronze or copper with coloured glass fins -- each hall has its own three-colour palette.
+// ---- Vista Grande Dining Complex (Building 112, RNT Architects, 2020): two-storey contemporary
+// California dining pavilion with deep cantilevered cedar-soffit overhanging roofs, wraparound
+// shaded ground veranda & glass-railed upper balcony, floor-to-ceiling low-iron glazing, warm
+// limestone piers, vertical cedar louver sunshades, crowning clerestory monitor, and rooftop solar PV.
+LANDMARK_STYLES.push({
+  re: /Vista Grande Dining Complex/i,
+  s: { vistaGrande: 1, noLidar: 1, noUnits: 1, kind: 'academic', flatForce: 'roof_flat_new' },
+});
+
+// ---- yakʔitʸutʸu residence halls (Valerio Dewalt Train, 2018): 3-5 storey contemporary bars clad in
+// crisp California alabaster-white architectural panels over warm sandstone-travertine bases with
+// dark-bronze reveals, projecting horizontal sunshade eyebrows, cantilevered cedar-soffit entry
+// canopies, rooftop solar PV arrays, and full-height glazed lounge "lanterns" framed in copper or
+// bronze with angled laminated coloured glass fins (each hall has its own Chumash-landscape palette).
 const YTT = {
-  wall: 'stucco_white', pal: 0, panel: 0, stone: 0, belt: 0, trim: 0, lites: 0, coping: 1, frame: 'dark',
-  win: 'grid', winW: 2.3, winH: 1.55, winSpacing: 3.7, floorH: 3.2, recess: 0.32, parapet: 0.45,
-  roof: 'flat', noUnits: 1, kind: 'dorm', flatForce: 'roof_flat_new',
+  wall: 'ytt_white', pal: 0, panel: 0, modernPanel: 1, stone: 0, belt: 0, trim: 0, lites: 0, frame: 'dark',
+  coping: 1, copingMat: 'bronze_dark', copingH: 0.18, copingD: 0.42, plinth: 1, plinthMat: 'vg_limestone',
+  win: 'grid', winW: 2.35, winH: 1.58, winSpacing: 3.65, floorH: 3.18, recess: 0.34, parapet: 0.48,
+  eyebrows: 1, eyebrowMat: 'bronze_dark', eyebrowOut: 0.42,
+  entryCanopy: { w: 6.4, d: 2.5, y: 3.18 },
+  roof: 'flat', noUnits: 1, solarRoof: 1, kind: 'dorm', flatForce: 'roof_flat_new',
 };
 const YTT_HALLS = {
-  A: { fins: ['fin_orange', 'fin_amber', 'fin_yellow'], frame: 'frame_copper', at: [[0.12, 1], [0.86, -1]] },
-  B: { fins: ['fin_green', 'fin_lime', 'fin_yellow'], frame: 'frame_bronze', at: [[0.14, -1], [0.82, 1]] },
-  C: { fins: ['fin_red', 'fin_orange', 'fin_amber'], frame: 'frame_copper', at: [[0.15, 1], [0.85, -1]] },
-  D: { fins: ['fin_teal', 'fin_green', 'fin_lime'], frame: 'frame_bronze', at: [[0.13, -1], [0.86, 1]] },
-  E: { fins: ['fin_amber', 'fin_yellow', 'fin_lime'], frame: 'frame_copper', at: [[0.2, 1]] },
-  F: { fins: ['fin_orange', 'fin_red', 'fin_amber'], frame: 'frame_bronze', at: [[0.12, 1], [0.84, -1]] },
-  G: { fins: ['fin_green', 'fin_teal', 'fin_yellow'], frame: 'frame_copper', at: [[0.14, -1], [0.85, 1]] },
+  A: { baseH: 3.30, fins: ['fin_orange', 'fin_amber', 'fin_yellow'], frame: 'frame_copper', at: [[0.14, 1], [0.85, -1]] },
+  B: { baseH: 3.30, fins: ['fin_green', 'fin_lime', 'fin_yellow'], frame: 'frame_bronze', at: [[0.14, -1], [0.83, 1]] },
+  C: { baseH: 6.42, fins: ['fin_red', 'fin_orange', 'fin_amber'], frame: 'frame_copper', at: [[0.15, 1], [0.85, -1]] },
+  D: { baseH: 6.42, fins: ['fin_teal', 'fin_green', 'fin_lime'], frame: 'frame_bronze', at: [[0.14, -1], [0.86, 1]] },
+  E: { baseH: 3.30, fins: ['fin_amber', 'fin_yellow', 'fin_lime'], frame: 'frame_copper', at: [[0.18, 1], [0.82, -1]] },
+  F: { baseH: 3.30, fins: ['fin_orange', 'fin_red', 'fin_amber'], frame: 'frame_bronze', at: [[0.13, 1], [0.85, -1]] },
+  G: { baseH: 6.42, fins: ['fin_green', 'fin_teal', 'fin_yellow'], frame: 'frame_copper', at: [[0.14, -1], [0.85, 1]] },
 };
 for (const [k, H] of Object.entries(YTT_HALLS)) {
   LANDMARK_STYLES.push({
     re: new RegExp('^172' + k + ' '),
-    // cream lower storeys on alternate halls: the architect's photos show them on some halls and plain white on others
-    s: { ...YTT, ...('ACEG'.includes(k) ? { baseH: 6.4, basePal: 3 } : {}), lanterns: H.at.map(([u, side]) => ({ u, side, w: 9.5, d: 3.2, fins: H.fins, frame: H.frame })) },
+    s: {
+      ...YTT,
+      baseWall: 'ytt_sand',
+      baseH: H.baseH,
+      lanterns: H.at.map(([u, side]) => ({ u, side, w: 9.2, d: 3.0, floorH: 3.18, fins: H.fins, frame: H.frame })),
+    },
   });
 }
+
+// ---- yakʔitʸutʸu Welcome Center & Community Hall (172H) + Scout Coffee: contemporary low-slung
+// California glass-and-cedar pavilions along Grand Ave with cantilevered wood-soffit overhanging roofs
+LANDMARK_STYLES.push(
+  {
+    re: /^Welcome Center & Community Hall$/,
+    s: {
+      wall: 'vg_glass', win: 'curtain', winW: 1.55, winH: 3.1, winSpacing: 1.65, floorH: 4.3, pal: 0, panel: 0,
+      recess: 0.08, parapet: 0.25, coping: 0, noUnits: 1, flatForce: 'roof_flat_new', kind: 'academic',
+      woodCanopy: { out: 1.9, thick: 0.36, columns: 1 }, woodLouvers: 1, plinth: 1, plinthMat: 'vg_limestone',
+    },
+  },
+  {
+    re: /^Scout Coffee$/,
+    s: {
+      wall: 'vg_glass', win: 'curtain', winW: 1.5, winH: 3.0, winSpacing: 1.6, floorH: 4.0, pal: 0, panel: 0,
+      recess: 0.08, parapet: 0.22, coping: 0, noUnits: 1, flatForce: 'roof_flat_new', kind: 'retail',
+      woodCanopy: { out: 1.8, thick: 0.34, columns: 1 }, woodLouvers: 1, plinth: 1, plinthMat: 'vg_limestone',
+    },
+  },
+  {
+    re: /^Parking Structure 131$/,
+    s: {
+      wall: 'concrete_cream', pal: 0, panel: 1, coping: 1, copingMat: 'bronze_dark', copingH: 0.28, copingD: 0.55,
+      fins: 3.4, finMat: 'bronze_dark', finDepth: 0.32, finW: 0.14,
+      bands: [{ y: 0, top: 1, h: 0.9, out: 0.14, mat: 'bronze_dark' }],
+      solarRoof: 1, noUnits: 1, flatForce: 'roof_flat_new',
+    },
+  },
+);
 
 // ---- Construction Innovations Center (2008): a pale-blue glass wing with horizontal sunshades under a
 // thin floating roof plane, a sand-coloured block with tall strip windows, and a silver metal end, with

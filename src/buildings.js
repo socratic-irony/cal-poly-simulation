@@ -71,27 +71,82 @@ export function createMaterials(manifest, anisotropy = 8) {
   proc('metal_dark', 'metal', { metal: '#4c4f52' });
   proc('metal_bronze', 'metal', { metal: '#6d6459' });
   proc('metal_red', 'metal', { metal: '#7d2e25' });
-  // flat rainscreen / precast panels (Baker Center terracotta, PAC fly-tower bronze-grey)
+  // architectural cedar cladding & high-clarity modern curtain-wall glass (Vista Grande, yakʔitʸutʸu)
+  proc('cedar_wood', 'wood', {});
+  proc('vg_glass', 'metal', { metal: '#2e3134', glassReflect: 0.78 });
+  // flat rainscreen / precast panels (Baker Center terracotta, PAC fly-tower bronze-grey, Vista Grande, yakʔitʸutʸu)
   {
-    const mk = (key, color) => {
-      const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.03, normalMap: flatNormalTexture() });
-      patchWallMaterial(m, { mode: 'panel', panel: color, glassReflect: key === 'terracotta_panel' ? 0.30 : 0.2 });
+    const mk = (key, color, { reflect = 0.22 } = {}) => {
+      const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.03, normalMap: flatNormalTexture() });
+      patchWallMaterial(m, { mode: 'panel', panel: color, glassReflect: reflect });
       m.userData.size = 1; mats[key] = m;
     };
-    mk('terracotta_panel', '#b26a47');
+    mk('terracotta_panel', '#b26a47', { reflect: 0.30 });
     mk('bronze_panel', '#887d6f');
     mk('pac_panel', '#b5a78e');
     mk('ochre_panel', '#c79f55');     // Bonderson / Engineering IV gold slate-look panels
+    mk('vg_limestone', '#d4c9b6', { reflect: 0.28 });   // Vista Grande warm buff architectural concrete/limestone
+    mk('ytt_white', '#ebe7de', { reflect: 0.35 });      // yakʔitʸutʸu crisp California alabaster-white architectural stucco/panels
+    mk('ytt_sand', '#d1c4ae', { reflect: 0.35 });       // yakʔitʸutʸu refined warm sandstone-travertine lower storeys
   }
   mats.rail = new THREE.MeshStandardMaterial({ color: 0x2e3238, metalness: 0.75, roughness: 0.42 });
+  mats.bronze_dark = new THREE.MeshStandardMaterial({ color: 0x2a2928, metalness: 0.62, roughness: 0.36 });   // anodized dark architectural bronze / steel
+  mats.glass_rail = new THREE.MeshPhysicalMaterial({ color: 0xc8dfe2, roughness: 0.08, metalness: 0.12, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false });
+  // warm Western Red Cedar tongue-and-groove horizontal plank soffit texture (Vista Grande & YTT overhanging eaves)
+  {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+    const g = c.getContext('2d');
+    const planks = 12, ph = 512 / planks;
+    const pal = ['#c47e42', '#d28c4d', '#b47038', '#da9758', '#aa6732', '#ca8446'];
+    for (let i = 0; i < planks; i++) {
+      g.fillStyle = pal[(i * 5 + 1) % pal.length];
+      g.fillRect(0, i * ph, 512, ph);
+      // subtle wood grain streaks along plank
+      for (let s = 0; s < 14; s++) {
+        g.fillStyle = s % 2 ? 'rgba(65,30,10,0.09)' : 'rgba(255,222,175,0.08)';
+        g.fillRect(0, i * ph + ((s * 3.1) % ph), 512, 1.5 + (s % 3));
+      }
+      // crisp tongue-and-groove plank groove
+      g.fillStyle = 'rgba(42,20,8,0.52)';
+      g.fillRect(0, i * ph, 512, 2.2);
+      // occasional staggered butt joint
+      const bx = ((i * 197 + 83) % 440) + 36;
+      g.fillRect(bx, i * ph, 1.8, ph);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = anisotropy;
+    // subtle warm indirect bounce tint so shadowed overhanging wood soffits read warm honey-cedar instead of black
+    mats.cedar_soffit = new THREE.MeshStandardMaterial({ map: t, roughness: 0.58, metalness: 0.02, envMapIntensity: 0.9, emissive: 0x5c3416, emissiveIntensity: 0.34 });
+    mats.cedar_soffit.userData.size = 1.8;
+  }
+  // monocrystalline rooftop solar PV arrays (Vista Grande, yakʔitʸutʸu, Parking Structure 131)
+  {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#141d2e'; g.fillRect(0, 0, 256, 256);
+    // photovoltaic cells with subtle blue-navy silicon shimmer & silver busbars
+    const cols = 6, rows = 10, cw = 256 / cols, ch = 256 / rows;
+    for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+      g.fillStyle = ((r + k) % 2 === 0) ? '#17233a' : '#131d32';
+      g.fillRect(k * cw + 1.5, r * ch + 1.5, cw - 3, ch - 3);
+      g.fillStyle = 'rgba(175,195,215,0.22)';
+      g.fillRect(k * cw + cw * 0.33, r * ch + 1.5, 0.8, ch - 3);
+      g.fillRect(k * cw + cw * 0.66, r * ch + 1.5, 0.8, ch - 3);
+    }
+    g.strokeStyle = '#9aa4b0'; g.lineWidth = 4; g.strokeRect(2, 2, 252, 252);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = anisotropy;
+    mats.solar_pv = new THREE.MeshStandardMaterial({ map: t, roughness: 0.22, metalness: 0.45, envMapIntensity: 1.15 });
+    mats.solar_pv.userData.size = 1.65;
+  }
   mats.trim = new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: 0.75, metalness: 0 });
   // landmark detailing: PAC's red roof fascia, pale parapet coping / cast-stone banding
   mats.fascia_red = new THREE.MeshStandardMaterial({ color: 0x8b2b20, metalness: 0.35, roughness: 0.48 });
   mats.coping = new THREE.MeshStandardMaterial({ color: 0xd7d1c3, roughness: 0.8, metalness: 0 });
-  for (const [k, c] of [['fin_orange', 0xd8641c], ['fin_amber', 0xe7a21f], ['fin_yellow', 0xd9c83a], ['fin_green', 0x7fae3a], ['fin_lime', 0xb4c63a], ['fin_red', 0xb23a26], ['fin_teal', 0x2f8d8a]])
-    mats[k] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.15, metalness: 0.05, emissive: c, emissiveIntensity: 0.10, transparent: true, opacity: 0.74, depthWrite: false, side: THREE.DoubleSide });   // coloured glass fins (yakʔitʸutʸu lounges)
-  mats.frame_bronze = new THREE.MeshStandardMaterial({ color: 0x4a3a30, roughness: 0.45, metalness: 0.55 });
-  mats.frame_copper = new THREE.MeshStandardMaterial({ color: 0x9a5532, roughness: 0.45, metalness: 0.5 });
+  for (const [k, c] of [['fin_orange', 0xe26a1c], ['fin_amber', 0xeaa722], ['fin_yellow', 0xdecb36], ['fin_green', 0x76a838], ['fin_lime', 0xb2c836], ['fin_red', 0xbc3c26], ['fin_teal', 0x2b928f]])
+    mats[k] = new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.12, metalness: 0.08, emissive: c, emissiveIntensity: 0.08, transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide });   // laminated coloured glass fins (yakʔitʸutʸu lounges)
+  mats.frame_bronze = new THREE.MeshStandardMaterial({ color: 0x3b312a, roughness: 0.38, metalness: 0.62 });
+  mats.frame_copper = new THREE.MeshStandardMaterial({ color: 0x8a4d2f, roughness: 0.38, metalness: 0.58 });
   mats.panel_red = new THREE.MeshStandardMaterial({ color: 0xa8321f, roughness: 0.5, metalness: 0.25 });   // Rec Center red rainscreen bands
   {
     // clock face for the Business / Education tower (white dial, black Roman-style ticks and hands, bronze bezel)
@@ -237,7 +292,7 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
   const doors = [];
   const signs = [];
 
-  const bandFlag = (st) => st.stone ? 2 : st.panel ? 3 : st.belt ? 1 : 0;
+  const bandFlag = (st) => st.modernPanel ? 4 : st.stone ? 2 : st.panel ? 3 : st.belt ? 1 : 0;
   const roofKey = (s) => {
     if (s.roofMat === 'metal_silver') return 'roof_metal_silver';
     if (s.roofMat === 'metal_red') return 'roof_metal_red';
@@ -328,6 +383,12 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
       if (b.n) info.push({ id: b.id, name: b.n, cx, cz, h: top, pad });
       continue;
     }
+    if (s.vistaGrande) {
+      const top = addVistaGrande(bucket, b, s, pad, yBot, seed, mats, signs, doors);
+      colliders.push({ id: b.id, p: P, top: pad + top + 4, base: yBot, name: b.n, kind: s.kind, cx, cz });
+      if (b.n) info.push({ id: b.id, name: b.n, cx, cz, h: top, pad });
+      continue;
+    }
     const hasPoly = s.roof === 'hipPoly';
     const hasPitched = ((s.roof === 'hip' || s.roof === 'gable') && b.rects) || hasPoly;
     const flat = !hasPitched;
@@ -390,6 +451,21 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
       if (hasDoor && s.arcade && len > 8) { doors.push([p[0] + ux * doorU + nx * 3.5, p[1] + uz * doorU + nz * 3.5]); }
       else if (hasDoor && s.atrium) {
         doors.push([p[0] + ux * doorU + nx * (s.atrium.d + 1.2), p[1] + uz * doorU + nz * (s.atrium.d + 1.2)]);
+      }
+      else if (hasDoor && s.entryCanopy) {
+        // modern cantilevered dark-bronze & warm cedar-soffit entrance canopy + concrete entry stoop (yakʔitʸutʸu)
+        const cw = s.entryCanopy.w || 6.4, cd = s.entryCanopy.d || 2.5, cy = pad + (s.entryCanopy.y || 3.15);
+        const mx = p[0] + ux * doorU + nx * (cd * 0.5), mz = p[1] + uz * doorU + nz * (cd * 0.5);
+        addBox(bucket('bronze_dark'), mx, cy + 0.08, mz, cw, 0.24, cd, ang, 1);
+        addBox(bucket('cedar_soffit'), mx, cy, mz, cw - 0.16, 0.09, cd - 0.16, ang, 1.8);
+        // slim steel tie rods / corner posts + concrete landing
+        for (const sg of [-1, 1]) {
+          const px0 = p[0] + ux * (doorU + sg * (cw * 0.45)) + nx * (cd - 0.18);
+          const pz0 = p[1] + uz * (doorU + sg * (cw * 0.45)) + nz * (cd - 0.18);
+          addBox(bucket('bronze_dark'), px0, pad - 0.2, pz0, 0.12, cy - pad + 0.22, 0.12, ang, 1);
+        }
+        addBox(bucket('vg_limestone'), p[0] + ux * doorU + nx * 1.1, pad - 0.65, p[1] + uz * doorU + nz * 1.1, cw + 0.8, 0.72, 2.2, ang, 1.6);
+        doors.push([p[0] + ux * doorU + nx * (cd + 0.8), p[1] + uz * doorU + nz * (cd + 0.8)]);
       }
       else if (hasDoor) {
         if (b.a > 650 || s.floors >= 3) {
@@ -487,15 +563,48 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
         const u = Math.abs(mx * ca + mz * sa), v = Math.abs(-mx * sa + mz * ca); return u <= vt.L / 2 + 3 && v <= vt.W / 2 + 3 && (u >= vt.L / 2 - 3 || v >= vt.W / 2 - 3); });
       const wE = onV ? bucket(s.vaultWall) : wb, tE = onV ? (mats[s.vaultWall]?.userData.size || 1) : ts;
       const BE = onV ? [s.winW, s.winH, 0, seed] : B, CE = onV ? [s.h, 0, 0, 0] : C;
-      // optional differently tinted lower storeys (yakʔitʸutʸu's cream bases): the wall is emitted in two stacked strips
-      const ySplit = s.basePal != null && s.baseH && pad + s.baseH > wallFrom + 0.5 && pad + s.baseH < yTop - 0.5 ? pad + s.baseH : null;
-      const strips = ySplit ? [[wallFrom, ySplit, [D[0], D[1], D[2], s.basePal / 7]], [ySplit, yTop, D]] : [[wallFrom, yTop, D]];
-      for (const [ya, yb, Dk] of strips) {
-        const v0 = wE.vert(p[0], ya, p[1], nS[0], 0, nS[1], 0, ya / tE, [0, pad, sp, s.floorH], BE, CE, Dk);
-        const v1 = wE.vert(q[0], ya, q[1], nE[0], 0, nE[1], len / tE, ya / tE, [len, pad, sp, s.floorH], BE, CE, Dk);
-        const v2 = wE.vert(q[0], yb, q[1], nE[0], 0, nE[1], len / tE, yb / tE, [len, pad, sp, s.floorH], BE, CE, Dk);
-        const v3 = wE.vert(p[0], yb, p[1], nS[0], 0, nS[1], 0, yb / tE, [0, pad, sp, s.floorH], BE, CE, Dk);
-        wE.tri(v1, v0, v3); wE.tri(v1, v3, v2);
+      // optional differently clad/tinted lower storeys (yakʔitʸutʸu's sandstone-travertine bases): emitted in two stacked strips
+      const hasSplit = (s.basePal != null || s.baseWall) && s.baseH && pad + s.baseH > wallFrom + 0.5 && pad + s.baseH < yTop - 0.5;
+      const ySplit = hasSplit ? pad + s.baseH : null;
+      const baseBk = s.baseWall && !onV ? bucket(s.baseWall) : wE;
+      const baseTs = s.baseWall && !onV ? (mats[s.baseWall]?.userData.size || 1) : tE;
+      const strips = ySplit
+        ? [[wallFrom, ySplit, [D[0], D[1], D[2], s.basePal != null ? s.basePal / 7 : D[3]], baseBk, baseTs], [ySplit, yTop, D, wE, tE]]
+        : [[wallFrom, yTop, D, wE, tE]];
+      for (const [ya, yb, Dk, bkt, bts] of strips) {
+        const v0 = bkt.vert(p[0], ya, p[1], nS[0], 0, nS[1], 0, ya / bts, [0, pad, sp, s.floorH], BE, CE, Dk);
+        const v1 = bkt.vert(q[0], ya, q[1], nE[0], 0, nE[1], len / bts, ya / bts, [len, pad, sp, s.floorH], BE, CE, Dk);
+        const v2 = bkt.vert(q[0], yb, q[1], nE[0], 0, nE[1], len / bts, yb / bts, [len, pad, sp, s.floorH], BE, CE, Dk);
+        const v3 = bkt.vert(p[0], yb, p[1], nS[0], 0, nS[1], 0, yb / bts, [0, pad, sp, s.floorH], BE, CE, Dk);
+        bkt.tri(v1, v0, v3); bkt.tri(v1, v3, v2);
+      }
+      // crisp dark-bronze horizontal reveal trim at lower-storey cladding transition (yakʔitʸutʸu)
+      if (ySplit && s.baseWall && len > 1.2 && !isCut(i)) {
+        addBox(bucket('bronze_dark'), (p[0] + q[0]) / 2 + nx * 0.05, ySplit - 0.07, (p[1] + q[1]) / 2 + nz * 0.05, len + 0.08, 0.14, 0.14, ang, 1);
+      }
+      // sleek horizontal architectural sunshade eyebrows over sunlit upper-floor windows (yakʔitʸutʸu)
+      if (s.eyebrows && len >= 6.5 && !isCut(i) && (nx * 0.35 + nz * 0.94 > -0.25)) {
+        const eb = bucket(s.eyebrowMat || 'bronze_dark');
+        const out = s.eyebrowOut || 0.44;
+        for (let fl = 1; fl < s.floors; fl++) {
+          const yEy = pad + fl * s.floorH + s.floorH * 0.80;
+          if (yEy > yTop - 0.5) continue;
+          addBox(eb, (p[0] + q[0]) / 2 + nx * (out * 0.5 - 0.02), yEy, (p[1] + q[1]) / 2 + nz * (out * 0.5 - 0.02), len - 0.6, 0.08, out, ang, 1);
+        }
+      }
+      // warm cedar vertical louver accent screens on select modern bays (Welcome Center, Scout Coffee)
+      if (s.woodLouvers && len >= 6.0 && !isCut(i) && (i % 2 === 0)) {
+        const lb = bucket('cedar_wood'), bb = bucket('bronze_dark');
+        const segW = Math.min(len * 0.38, 6.0);
+        const u0 = len * 0.16;
+        const y0L = pad + 0.45, hL = Math.max(2.0, s.h - 0.8);
+        const nSlat = Math.max(4, Math.round(segW / 0.36));
+        for (let sl = 0; sl < nSlat; sl++) {
+          const uS = u0 + (sl / (nSlat - 1)) * segW;
+          addBox(lb, p[0] + ux * uS + nx * 0.28, y0L, p[1] + uz * uS + nz * 0.28, 0.06, hL, 0.26, ang, 1);
+        }
+        addBox(bb, p[0] + ux * (u0 + segW / 2) + nx * 0.28, y0L - 0.04, p[1] + uz * (u0 + segW / 2) + nz * 0.28, segW + 0.16, 0.07, 0.30, ang, 1);
+        addBox(bb, p[0] + ux * (u0 + segW / 2) + nx * 0.28, y0L + hL, p[1] + uz * (u0 + segW / 2) + nz * 0.28, segW + 0.16, 0.07, 0.30, ang, 1);
       }
     }
 
@@ -595,9 +704,12 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
           pw.tri(v0, v1, v2); pw.tri(v0, v2, v3);
         }
       }
-      // crisp parapet coping + coloured fascia band (PAC red eaves, Baker / Frost pale coping)
-      if (s.coping) addEdgeBand(bucket('coping'), P, yTop + 0.01, 0.13, 0.52, 0, 1);
+      // crisp parapet coping + coloured fascia band (PAC red eaves, Baker / Frost pale coping, YTT dark-bronze cap)
+      if (s.coping) addEdgeBand(bucket(s.copingMat || 'coping'), P, yTop + 0.01, s.copingH ?? 0.13, s.copingD ?? 0.52, 0, 1);
       if (s.fascia) addEdgeBand(bucket(s.fascia), P, yTop - 0.55, 0.34, 0.17, 0.07, 1);
+      if (s.plinth) addEdgeBand(bucket(s.plinthMat || 'vg_limestone'), P, pad - 0.45, 0.95, 0.16, 0.05, 1.6);
+      if (s.solarRoof) addSolarArray(bucket, P, wallTop + 0.05, s, seed);
+      if (s.woodCanopy) addWoodCanopy(bucket, P, pad, yTop, s.woodCanopy);
       // rooftop equipment measured by LiDAR (HVAC units, stair/elevator penthouses)
       if (useL && lb.units && lb.units.length && !s.noUnits) {
         for (const u of lb.units) {
@@ -1807,8 +1919,10 @@ function addColumn(bk, x, y0, z, r, h, seg = 16) {
   }
 }
 
-// glazed lounge "lantern" on a bar building: a full-height glass box pushed out of one long side at a
-// fraction u along the footprint's principal axis, with a thick metal frame and coloured glass fins
+// glazed lounge "lantern" on a bar building (yakʔitʸutʸu, Valerio Dewalt Train): a crisp full-height
+// curtain-wall lounge cantilevered out of the facade, wrapped in a slender metallic portal frame, with
+// visible dark floor slabs, warm cedar wood lounge ceilings, horizontal tie bars, and finely-spaced
+// angled laminated coloured glass vertical fins.
 function addLantern(bucket, P, pad, h, ln, seed) {
   const n = P.length / 2;
   let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += P[i * 2]; cz += P[i * 2 + 1]; } cx /= n; cz /= n;
@@ -1817,7 +1931,8 @@ function addLantern(bucket, P, pad, h, ln, seed) {
   const th = 0.5 * Math.atan2(2 * sxz, sxx - szz), a = [Math.cos(th), Math.sin(th)], q = [-a[1], a[0]];
   let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
   for (let i = 0; i < n; i++) { const x = P[i * 2] - cx, z = P[i * 2 + 1] - cz; const u = x * a[0] + z * a[1], v = x * q[0] + z * q[1]; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
-  const w = ln.w || 9, d = ln.d || 3, side = ln.side || 1, H = h + (ln.extra ?? 1.0);
+  const w = ln.w || 9.2, d = ln.d || 3.0, side = ln.side || 1, H = h + (ln.extra ?? 0.55);
+  const fh = ln.floorH || 3.18;
   const uc = u0 + (ln.u ?? 0.15) * (u1 - u0);
   // the facade on that side at this station along the bar (footprints are notched, so not the bbox)
   let vf = side > 0 ? -Infinity : Infinity;
@@ -1830,23 +1945,433 @@ function addLantern(bucket, P, pad, h, ln, seed) {
     vf = side > 0 ? Math.max(vf, v) : Math.min(vf, v);
   }
   if (!isFinite(vf)) vf = side > 0 ? v1 : v0;
-  const vc = vf + side * (d / 2 - (ln.inset ?? 1.2));
+  const vc = vf + side * (d / 2 - (ln.inset ?? 1.1));
   const c = [cx + a[0] * uc + q[0] * vc, cz + a[1] * uc + q[1] * vc];
-  addLandmarkBox(bucket, { c, w, d, h: H, ang: th, spacing: 1.25, winH: 2.6, floorH: ln.floorH || 3.3, coping: 0, roofMat: 'roof_flat' }, pad, seed);
-  // frame: two posts + head + sill band on the outward face, wrapping the sides
-  const fb = bucket(ln.frame || 'frame_bronze'), out = side * (d / 2 + 0.15);
   const fx = (du, dv) => [c[0] + a[0] * du + q[0] * dv, c[1] + a[1] * du + q[1] * dv];
-  for (const sg of [-1, 1]) { const [x, z] = fx(sg * (w / 2 + 0.05), side * (d / 2 - 0.1)); addBox(fb, x, pad - 0.05, z, 0.75, H + 0.4, 0.8, th, 1); }   // front-edge posts only: the sides stay glass
-  { const [x, z] = fx(0, side * 0.1); addBox(fb, x, pad + H - 0.6, z, w + 0.8, 1.0, d + 0.5, th, 1); }
-  // coloured glass fins standing proud of the glass
-  const cols = ln.fins || ['fin_orange', 'fin_amber', 'fin_yellow'];
-  const nF = Math.max(3, Math.round(w / 1.25));
-  for (let k = 0; k < nF; k++) {
-    const du = -w / 2 + 0.5 + (k / (nF - 1)) * (w - 1.0);
-    const [x, z] = fx(du, out + side * 0.35);
-    const r = Math.abs(Math.sin(k * 12.9898 + seed * 78.233)) % 1;
-    addBox(bucket(cols[Math.floor(r * cols.length * 0.999)]), x, pad + 0.6, z, 0.05, H - 1.3, 0.8, th + side * 0.75, 1);   // angled coloured glass panes
+  const out = side * (d / 2);
+
+  // high-clarity dark-mullion glass curtain-wall box
+  addLandmarkBox(bucket, { c, w, d, h: H, ang: th, mat: 'vg_glass', spacing: 1.45, winH: 2.55, floorH: fh, coping: 0, roofMat: 'roof_flat_new' }, pad, seed);
+
+  // sleek architectural portal frame (slender side cheeks + crisp thin fascia + warm cedar soffit under header)
+  const fb = bucket(ln.frame || 'frame_bronze');
+  const db = bucket('bronze_dark');
+  const cb = bucket('cedar_soffit');
+  const fT = 0.28, fD = 0.72;
+  for (const sg of [-1, 1]) {
+    const [x, z] = fx(sg * (w / 2 + fT * 0.45), out + side * (fD * 0.15));
+    addBox(fb, x, pad - 0.1, z, fT, H + 0.32, fD, th, 1);
   }
+  // top header wrap & warm cedar soffit lip
+  {
+    const [x, z] = fx(0, out - side * (d * 0.32));
+    addBox(fb, x, pad + H - 0.18, z, w + fT * 2.0, 0.42, d + fD * 0.72, th, 1);
+    const [sx, sz] = fx(0, out + side * (fD * 0.20));
+    addBox(cb, sx, pad + H - 0.22, sz, w - 0.04, 0.06, fD * 0.85, th, 1.8);
+  }
+  // crisp horizontal floor-slab spandrels & warm cedar lounge ceiling ledges + horizontal fin tie-bars
+  const nFloors = Math.max(2, Math.round(H / fh));
+  for (let fl = 1; fl < nFloors; fl++) {
+    const yFl = pad + fl * fh;
+    if (yFl > pad + H - 0.8) break;
+    const [bx, bz] = fx(0, out + side * 0.06);
+    addBox(db, bx, yFl - 0.16, bz, w + 0.04, 0.22, 0.24, th, 1);
+    // thin knife-edge horizontal tie bar neatly behind the coloured fins at each floor
+    const [tx, tz] = fx(0, out + side * 0.20);
+    addBox(db, tx, yFl - 0.04, tz, w - 0.20, 0.05, 0.05, th, 1);
+  }
+  // subtle dark plinth & ground-floor entry sill under the lantern
+  {
+    const [px, pz] = fx(0, out + side * 0.08);
+    addBox(bucket('vg_limestone'), px, pad - 0.45, pz, w + 0.6, 0.52, d + 0.4, th, 1.6);
+  }
+
+  // finely-spaced angled laminated coloured glass vertical fins (Chumash-inspired landscape palette)
+  const cols = ln.fins || ['fin_orange', 'fin_amber', 'fin_yellow'];
+  const nF = Math.max(5, Math.round(w / 1.05));
+  for (let k = 0; k < nF; k++) {
+    const du = -w / 2 + 0.42 + (k / (nF - 1)) * (w - 0.84);
+    const [x, z] = fx(du, out + side * 0.34);
+    // rhythmic palette distribution (no muddy clumping)
+    const ci = (k + Math.floor(seed * 7)) % cols.length;
+    addBox(bucket(cols[ci]), x, pad + 0.45, z, 0.042, H - 0.80, 0.56, th + side * 0.58, 1);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Clean monocrystalline solar PV array rows + louvered mechanical screen inside a flat roof
+function addSolarArray(bucket, P, y0, s, seed) {
+  const n = P.length / 2;
+  let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += P[i * 2]; cz += P[i * 2 + 1]; } cx /= n; cz /= n;
+  let sxx = 0, szz = 0, sxz = 0;
+  for (let i = 0; i < n; i++) { const x = P[i * 2] - cx, z = P[i * 2 + 1] - cz; sxx += x * x; szz += z * z; sxz += x * z; }
+  const th = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+  const ux = Math.cos(th), uz = Math.sin(th), vx = -uz, vz = ux;
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 2] - cx, z = P[i * 2 + 1] - cz;
+    const u = x * ux + z * uz, v = x * vx + z * vz;
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+  }
+  const pb = bucket('solar_pv'), fb = bucket('bronze_dark');
+  const toW = (u, v) => [cx + u * ux + v * vx, cz + u * uz + v * vz];
+  const margin = 3.0;
+  const rowStep = 2.65, panelL = 2.95, panelW = 1.85;
+  const tilt = 0.20; // ~11.5 deg solar tilt
+  const dy = Math.sin(tilt) * panelW;
+  const ok = (u, v) => {
+    const pts = [toW(u - panelL * 0.52, v - panelW * 0.52), toW(u + panelL * 0.52, v - panelW * 0.52),
+                 toW(u + panelL * 0.52, v + panelW * 0.52), toW(u - panelL * 0.52, v + panelW * 0.52)];
+    return pts.every(([x, z]) => insideRing(x, z, P));
+  };
+  for (let v = v0 + margin; v <= v1 - margin; v += rowStep) {
+    for (let u = u0 + margin; u <= u1 - margin; u += panelL + 0.08) {
+      if (!ok(u, v)) continue;
+      // leave a clean central maintenance / skylight / mechanical aisle
+      if (Math.abs(u) < 2.2 && Math.abs(v) < 3.0) continue;
+      const a0 = toW(u - panelL * 0.5, v - panelW * 0.5), a1 = toW(u + panelL * 0.5, v - panelW * 0.5);
+      const b1 = toW(u + panelL * 0.5, v + panelW * 0.5), b0 = toW(u - panelL * 0.5, v + panelW * 0.5);
+      const yLo = y0 + 0.32, yHi = yLo + dy;
+      const nx = -vx * Math.sin(tilt), ny = Math.cos(tilt), nz = -vz * Math.sin(tilt);
+      const i0 = pb.vert(a0[0], yLo, a0[1], nx, ny, nz, 0, 0);
+      const i1 = pb.vert(a1[0], yLo, a1[1], nx, ny, nz, 1.5, 0);
+      const i2 = pb.vert(b1[0], yHi, b1[1], nx, ny, nz, 1.5, 1.0);
+      const i3 = pb.vert(b0[0], yHi, b0[1], nx, ny, nz, 0, 1.0);
+      const cr = (a1[0] - a0[0]) * (b1[1] - a0[1]) - (a1[1] - a0[1]) * (b1[0] - a0[0]);
+      if (cr < 0) { pb.tri(i0, i1, i2); pb.tri(i0, i2, i3); } else { pb.tri(i0, i2, i1); pb.tri(i0, i3, i2); }
+      // slim dark-bronze support struts
+      const [sx, sz] = toW(u, v + panelW * 0.25);
+      addBox(fb, sx, y0, sz, panelL * 0.72, yLo + dy * 0.65 - y0, 0.08, th, 1);
+    }
+  }
+  // tidy architectural louvered mechanical screen near roof center
+  if (insideRing(cx, cz, P)) {
+    const mw = Math.min(7.5, (u1 - u0) * 0.14), md = Math.min(4.8, (v1 - v0) * 0.22);
+    if (mw > 2.2 && md > 2.0) addBox(fb, cx, y0, cz, mw, 1.45, md, th, 1);
+  }
+  void seed;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Modern cantilevered flat roof canopy with warm cedar soffit & dark-bronze fascia (Welcome Center, Scout Coffee)
+function addWoodCanopy(bucket, P, pad, yTop, cfg) {
+  const outer = ringArea(P) < 0 ? revRing(P) : P.slice();
+  const out = cfg.out ?? 1.9, thick = cfg.thick ?? 0.36;
+  const n = outer.length / 2;
+  const expanded = [];
+  for (let i = 0; i < n; i++) {
+    const a = [outer[((i + n - 1) % n) * 2], outer[((i + n - 1) % n) * 2 + 1]];
+    const b = [outer[i * 2], outer[i * 2 + 1]];
+    const c = [outer[((i + 1) % n) * 2], outer[((i + 1) % n) * 2 + 1]];
+    const l0 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, l1 = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1;
+    const n0 = [(b[1] - a[1]) / l0, -(b[0] - a[0]) / l0], n1 = [(c[1] - b[1]) / l1, -(c[0] - b[0]) / l1];
+    const k = Math.max(0.55, 1 + n0[0] * n1[0] + n0[1] * n1[1]);
+    expanded.push([b[0] + ((n0[0] + n1[0]) / k) * out, b[1] + ((n0[1] + n1[1]) / k) * out]);
+  }
+  const cb = bucket('cedar_soffit'), fb = bucket('bronze_dark'), rb = bucket('roof_flat_new');
+  const ySof = yTop - 0.05, yRoof = ySof + thick;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const p0 = [outer[i * 2], outer[i * 2 + 1]], p1 = [outer[j * 2], outer[j * 2 + 1]];
+    const e0 = expanded[i], e1 = expanded[j];
+    const L = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]); if (L < 0.3) continue;
+    // cedar soffit underside quad
+    const s0 = cb.vert(p0[0], ySof, p0[1], 0, -1, 0, p0[0] / 1.8, p0[1] / 1.8);
+    const s1 = cb.vert(p1[0], ySof, p1[1], 0, -1, 0, p1[0] / 1.8, p1[1] / 1.8);
+    const s2 = cb.vert(e1[0], ySof, e1[1], 0, -1, 0, e1[0] / 1.8, e1[1] / 1.8);
+    const s3 = cb.vert(e0[0], ySof, e0[1], 0, -1, 0, e0[0] / 1.8, e0[1] / 1.8);
+    const cr = (p1[0] - p0[0]) * (e1[1] - p0[1]) - (p1[1] - p0[1]) * (e1[0] - p0[0]);
+    if (cr > 0) { cb.tri(s0, s1, s2); cb.tri(s0, s2, s3); } else { cb.tri(s0, s2, s1); cb.tri(s0, s3, s2); }
+    // roof top overhang quad
+    const r0 = rb.vert(p0[0], yRoof, p0[1], 0, 1, 0, p0[0], p0[1]);
+    const r1 = rb.vert(p1[0], yRoof, p1[1], 0, 1, 0, p1[0], p1[1]);
+    const r2 = rb.vert(e1[0], yRoof, e1[1], 0, 1, 0, e1[0], e1[1]);
+    const r3 = rb.vert(e0[0], yRoof, e0[1], 0, 1, 0, e0[0], e0[1]);
+    if (cr < 0) { rb.tri(r0, r1, r2); rb.tri(r0, r2, r3); } else { rb.tri(r0, r2, r1); rb.tri(r0, r3, r2); }
+    // dark-bronze knife-edge fascia around outer rim
+    const ang = Math.atan2(e1[1] - e0[1], e1[0] - e0[0]);
+    addBox(fb, (e0[0] + e1[0]) / 2, ySof - 0.04, (e0[1] + e1[1]) / 2, L + 0.12, thick + 0.08, 0.16, ang, 1);
+    // slim steel perimeter support columns along long overhanging edges
+    if (cfg.columns && L >= 7.0) {
+      const nc = Math.max(2, Math.round(L / 6.2));
+      for (let k = 1; k < nc; k++) {
+        const t = k / nc;
+        const px = e0[0] + (e1[0] - e0[0]) * t - ((e1[1] - e0[1]) / L) * 0.45;
+        const pz = e0[1] + (e1[1] - e0[1]) * t + ((e1[0] - e0[0]) / L) * 0.45;
+        addBox(fb, px, pad - 0.35, pz, 0.18, ySof - pad + 0.38, 0.18, ang, 1);
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Vista Grande Dining Complex (Building 112, RNT Architects, 2020):
+// Two-storey contemporary California dining pavilion with deep cantilevered Western Red Cedar soffit
+// roofs, dark-bronze knife-edge fascias, wraparound ground veranda & second-floor glass-railed dining
+// balcony, panoramic floor-to-ceiling glazing, warm limestone structural piers, vertical cedar louver
+// screens, crowning clerestory light-monitor pavilion, rooftop solar PV arrays, and outdoor dining patio.
+function addVistaGrande(bucket, b, s, pad, yBot, seed, mats, signs, doors) {
+  const outer = ringArea(b.p) < 0 ? revRing(b.p) : b.p.slice();
+  const n = outer.length / 2;
+  const H1 = 4.55, H2 = 9.35, ROOF_T = 0.54;
+  const y1 = pad + H1, y2 = pad + H2;
+
+  const gb = bucket('vg_glass');
+  const lb = bucket('vg_limestone');
+  const cb = bucket('cedar_soffit');
+  const cw = bucket('cedar_wood');
+  const fb = bucket('bronze_dark');
+  const rb = bucket('roof_flat_new');
+  const gr = bucket('glass_rail');
+  const lp = bucket('lamp');
+  const gTs = mats.vg_glass?.userData.size || 1;
+  const lTs = mats.vg_limestone?.userData.size || 1;
+
+  // helper: outward-facing vertical wall quad between p and q
+  const wallQuad = (bk, p, q, yA, yB, nx, nz, ts, A0, A1, Bv, Cv, Dv) => {
+    const v0 = bk.vert(p[0], yA, p[1], nx, 0, nz, 0, yA / ts, A0, Bv, Cv, Dv);
+    const v1 = bk.vert(q[0], yA, q[1], nx, 0, nz, Math.hypot(q[0] - p[0], q[1] - p[1]) / ts, yA / ts, A1, Bv, Cv, Dv);
+    const v2 = bk.vert(q[0], yB, q[1], nx, 0, nz, Math.hypot(q[0] - p[0], q[1] - p[1]) / ts, yB / ts, A1, Bv, Cv, Dv);
+    const v3 = bk.vert(p[0], yB, p[1], nx, 0, nz, 0, yB / ts, A0, Bv, Cv, Dv);
+    bk.tri(v1, v0, v3); bk.tri(v1, v3, v2);
+  };
+  // helper: horizontal quad with given up (+1) or down (-1) normal
+  const horizQuad = (bk, a, b0, c0, d0, y, up, uvSc = 1) => {
+    const i0 = bk.vert(a[0], y, a[1], 0, up, 0, a[0] / uvSc, a[1] / uvSc);
+    const i1 = bk.vert(b0[0], y, b0[1], 0, up, 0, b0[0] / uvSc, b0[1] / uvSc);
+    const i2 = bk.vert(c0[0], y, c0[1], 0, up, 0, c0[0] / uvSc, c0[1] / uvSc);
+    const i3 = bk.vert(d0[0], y, d0[1], 0, up, 0, d0[0] / uvSc, d0[1] / uvSc);
+    const cr = (b0[0] - a[0]) * (c0[1] - a[1]) - (b0[1] - a[1]) * (c0[0] - a[0]);
+    if ((cr < 0) === (up > 0)) { bk.tri(i0, i1, i2); bk.tri(i0, i2, i3); } else { bk.tri(i0, i2, i1); bk.tri(i0, i3, i2); }
+  };
+
+  // 1) Graded architectural concrete terrace plinth anchoring the whole footprint cleanly into the hillside
+  {
+    const contour = []; for (let i = 0; i < n; i++) contour.push(new THREE.Vector2(outer[i * 2], outer[i * 2 + 1]));
+    let tris = []; try { tris = THREE.ShapeUtils.triangulateShape(contour, []); } catch (e) { tris = []; }
+    const base = lb.pos.length / 3;
+    for (const v of contour) lb.vert(v.x, pad + 0.08, v.y, 0, 1, 0, v.x, v.y);
+    for (const t of tris) {
+      const a0 = contour[t[0]], b0 = contour[t[1]], c0 = contour[t[2]];
+      const cr = (b0.x - a0.x) * (c0.y - a0.y) - (b0.y - a0.y) * (c0.x - a0.x);
+      if (cr < 0) lb.tri(base + t[0], base + t[1], base + t[2]); else lb.tri(base + t[0], base + t[2], base + t[1]);
+    }
+    // main roof membrane inside footprint
+    const rBase = rb.pos.length / 3;
+    for (const v of contour) rb.vert(v.x, y2 + ROOF_T + 0.01, v.y, 0, 1, 0, v.x, v.y);
+    for (const t of tris) {
+      const a0 = contour[t[0]], b0 = contour[t[1]], c0 = contour[t[2]];
+      const cr = (b0.x - a0.x) * (c0.y - a0.y) - (b0.y - a0.y) * (c0.x - a0.x);
+      if (cr < 0) rb.tri(rBase + t[0], rBase + t[1], rBase + t[2]); else rb.tri(rBase + t[0], rBase + t[2], rBase + t[1]);
+    }
+  }
+
+  // compute smooth outward mitered points for the iconic sweeping cantilevered roof (+2.7 m overhang!)
+  const roofOut = [];
+  const OV = 2.65;
+  for (let i = 0; i < n; i++) {
+    const a = [outer[((i + n - 1) % n) * 2], outer[((i + n - 1) % n) * 2 + 1]];
+    const b0 = [outer[i * 2], outer[i * 2 + 1]];
+    const c0 = [outer[((i + 1) % n) * 2], outer[((i + 1) % n) * 2 + 1]];
+    const l0 = Math.hypot(b0[0] - a[0], b0[1] - a[1]) || 1, l1 = Math.hypot(c0[0] - b0[0], c0[1] - b0[1]) || 1;
+    const n0 = [(b0[1] - a[1]) / l0, -(b0[0] - a[0]) / l0], n1 = [(c0[1] - b0[1]) / l1, -(c0[0] - b0[0]) / l1];
+    const k = Math.max(0.65, 1 + n0[0] * n1[0] + n0[1] * n1[1]);
+    roofOut.push([b0[0] + ((n0[0] + n1[0]) / k) * OV, b0[1] + ((n0[1] + n1[1]) / k) * OV]);
+  }
+
+  // 2) Walk every facade edge: public dining facades (SW Grand Ave, NW Campus, SE Terrace) get deep verandas,
+  //    wraparound Level 2 glass-railed dining balconies, panoramic glazing, limestone piers & cedar louver screens;
+  //    the uphill NE service wall gets warm buff limestone panels + high clerestory ribbons.
+  let signPlaced = false;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const p = [outer[i * 2], outer[i * 2 + 1]], q = [outer[j * 2], outer[j * 2 + 1]];
+    const dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
+    if (len < 0.25) continue;
+    const ux = dx / len, uz = dz / len, nx = dz / len, nz = -dx / len, ang = Math.atan2(dz, dx);
+
+    // classify facade orientation: NE uphill service side has normal around (+0.55, -0.83)
+    const isService = (nx * 0.55 - nz * 0.83) > 0.65;
+    const isGrandSW = (nx * -0.55 + nz * 0.84) > 0.65;
+    const isTerraceSE = (nx * 0.88 + nz * 0.47) > 0.65;
+    const isPublicLong = !isService && len >= 6.5;
+
+    // solid concrete plinth skirt to ground
+    wallQuad(lb, p, q, yBot, pad + 0.14, nx, nz, lTs, [0, pad, 1, 1], [len, pad, 1, 1], [0, 0, 0, seed], [0.5, 0, 0, 0], [3, 0, 0.1, 0]);
+
+    if (isPublicLong) {
+      // ---- Level 1: covered outdoor dining veranda (curtain-wall recessed 2.4 m behind dark-bronze columns & cedar soffit)
+      const d1 = 2.4;
+      const ip = [p[0] - nx * d1, p[1] - nz * d1], iq = [q[0] - nx * d1, q[1] - nz * d1];
+      const sp1 = len / Math.max(2, Math.round(len / 1.65));
+      wallQuad(gb, ip, iq, yBot, y1 + 0.05, nx, nz, gTs, [0, pad, sp1, H1], [len, pad, sp1, H1], [1.5, 3.2, 6, seed], [H1, 0, 0, 0], [0, 0, 0.08, 0]);
+      // warm cedar wood soffit lining the covered ground veranda
+      horizQuad(cb, p, q, iq, ip, y1 - 0.04, -1, 1.8);
+      // return cheeks in warm architectural limestone
+      for (const [e0, e1, sg] of [[p, ip, -1], [q, iq, 1]]) {
+        const rx = ux * sg, rz = uz * sg;
+        const r0 = lb.vert(e0[0], yBot, e0[1], rx, 0, rz, 0, 0, [0, pad, 1, H1], [0, 0, 0, seed], [H1, 0, 0, 0], [3, 0, 0.1, 0]);
+        const r1 = lb.vert(e1[0], yBot, e1[1], rx, 0, rz, d1 / lTs, 0, [d1, pad, 1, H1], [0, 0, 0, seed], [H1, 0, 0, 0], [3, 0, 0.1, 0]);
+        const r2 = lb.vert(e1[0], y1, e1[1], rx, 0, rz, d1 / lTs, H1 / lTs, [d1, pad, 1, H1], [0, 0, 0, seed], [H1, 0, 0, 0], [3, 0, 0.1, 0]);
+        const r3 = lb.vert(e0[0], y1, e0[1], rx, 0, rz, 0, H1 / lTs, [0, pad, 1, H1], [0, 0, 0, seed], [H1, 0, 0, 0], [3, 0, 0.1, 0]);
+        const ax = e1[0] - e0[0], az = e1[1] - e0[1];
+        if (az * rx - ax * rz < 0) { lb.tri(r0, r1, r2); lb.tri(r0, r2, r3); } else { lb.tri(r0, r2, r1); lb.tri(r0, r3, r2); }
+      }
+      // slender dark-bronze perimeter structural columns + recessed warm soffit lights
+      const nCol = Math.max(2, Math.round(len / 5.4) + 1);
+      for (let k = 0; k < nCol; k++) {
+        const t = 0.35 + (k / (nCol - 1)) * (len - 0.7);
+        const cx0 = p[0] + ux * t - nx * 0.22, cz0 = p[1] + uz * t - nz * 0.22;
+        addBox(fb, cx0, yBot, cz0, 0.26, y1 - yBot, 0.26, ang, 1);
+        if (k < nCol - 1) {
+          const tm = 0.35 + ((k + 0.5) / (nCol - 1)) * (len - 0.7);
+          addBox(lp, p[0] + ux * tm - nx * (d1 * 0.5), y1 - 0.10, p[1] + uz * tm - nz * (d1 * 0.5), 0.30, 0.06, 0.30, ang, 1);
+        }
+      }
+
+      // ---- Level 2: projecting balcony slab + clear glass & bronze terrace guardrail + panoramic dining glazing
+      const balcOut = 0.45;
+      const mxE = (p[0] + q[0]) / 2, mzE = (p[1] + q[1]) / 2;
+      // concrete/bronze balcony deck slab edge
+      addBox(lb, mxE + nx * (balcOut * 0.5 - 0.3), y1 - 0.10, mzE + nz * (balcOut * 0.5 - 0.3), len + 0.5, 0.34, balcOut + 1.4, ang, 1.6);
+      addBox(fb, mxE + nx * (balcOut + 0.06), y1 - 0.12, mzE + nz * (balcOut + 0.06), len + 0.55, 0.38, 0.10, ang, 1);
+      // clear laminated glass guardrail + dark-bronze top cap rail & posts
+      const rX = mxE + nx * (balcOut - 0.04), rZ = mzE + nz * (balcOut - 0.04);
+      addBox(gr, rX, y1 + 0.28, rZ, len + 0.1, 1.06, 0.04, ang, 1);
+      addBox(fb, rX, y1 + 1.32, rZ, len + 0.18, 0.07, 0.09, ang, 1);
+      const nPost = Math.max(2, Math.round(len / 1.9) + 1);
+      for (let k = 0; k < nPost; k++) {
+        const t = (k / (nPost - 1)) * len;
+        addBox(fb, p[0] + ux * t + nx * (balcOut - 0.04), y1 + 0.22, p[1] + uz * t + nz * (balcOut - 0.04), 0.055, 1.12, 0.055, ang, 1);
+      }
+
+      // recessed Level 2 panoramic curtain-wall glass (leaves a real 1.15 m walkable dining balcony!)
+      const d2 = 0.95;
+      const u2p = [p[0] - nx * d2, p[1] - nz * d2], u2q = [q[0] - nx * d2, q[1] - nz * d2];
+      const sp2 = len / Math.max(2, Math.round(len / 1.6));
+      wallQuad(gb, u2p, u2q, y1 + 0.15, y2 + 0.05, nx, nz, gTs, [0, y1, sp2, H2 - H1], [len, y1, sp2, H2 - H1], [1.5, 3.6, 6, seed], [H2 - H1, 0, 0, 0], [0, 0, 0.08, 0]);
+      // crisp dark-bronze horizontal sunshade blade at upper transom line
+      addBox(fb, (u2p[0] + u2q[0]) / 2 + nx * 0.55, y2 - 1.35, (u2p[1] + u2q[1]) / 2 + nz * 0.55, len - 0.4, 0.09, 1.05, ang, 1);
+
+      // warm architectural limestone feature piers framing ends of long dining facades
+      if (len >= 11) {
+        for (const t of [0.85, len - 0.85]) {
+          addBox(lb, p[0] + ux * t - nx * (d2 - 0.15), y1 + 0.15, p[1] + uz * t - nz * (d2 - 0.15), 1.65, H2 - H1 - 0.10, 0.65, ang, 1.6,
+            [[0, pad, 1, 1], [0, 0, 0, seed], [H2, 0, 0, 0], [3, 0, 0.1, 0]]);
+        }
+        // signature warm Western Red Cedar vertical louver sunshade screens shading sunny SW & SE glass
+        if (isGrandSW || isTerraceSE) {
+          const scrW = Math.min(len * 0.34, 6.2), uStart = len * 0.33;
+          const nSlat = Math.max(6, Math.round(scrW / 0.38));
+          for (let sl = 0; sl < nSlat; sl++) {
+            const uS = uStart + (sl / (nSlat - 1)) * scrW;
+            addBox(cw, p[0] + ux * uS - nx * (d2 - 0.48), y1 + 0.45, p[1] + uz * uS - nz * (d2 - 0.48), 0.075, H2 - H1 - 0.65, 0.34, ang, 1);
+          }
+          // dark-bronze top & bottom louver frame rails
+          const uMid = uStart + scrW * 0.5;
+          addBox(fb, p[0] + ux * uMid - nx * (d2 - 0.48), y1 + 0.40, p[1] + uz * uMid - nz * (d2 - 0.48), scrW + 0.2, 0.08, 0.38, ang, 1);
+          addBox(fb, p[0] + ux * uMid - nx * (d2 - 0.48), y2 - 0.20, p[1] + uz * uMid - nz * (d2 - 0.48), scrW + 0.2, 0.08, 0.38, ang, 1);
+        }
+      }
+
+      // outdoor dining plaza tables & warm concrete planter seat-walls along SW & SE verandas
+      if ((isGrandSW || isTerraceSE) && len >= 12) {
+        const nTab = Math.min(4, Math.floor(len / 5.5));
+        for (let k = 0; k < nTab; k++) {
+          const t = 2.6 + (k + 0.5) * ((len - 5.2) / nTab);
+          const tx = p[0] + ux * t + nx * 2.2, tz = p[1] + uz * t + nz * 2.2;
+          // modern cedar timber dining table + dark-steel legs + bench
+          addBox(cb, tx, pad + 0.74, tz, 1.9, 0.07, 0.95, ang, 1.8);
+          addBox(fb, tx - ux * 0.75, pad + 0.05, tz - uz * 0.75, 0.08, 0.70, 0.85, ang, 1);
+          addBox(fb, tx + ux * 0.75, pad + 0.05, tz + uz * 0.75, 0.08, 0.70, 0.85, ang, 1);
+          addBox(cb, tx + nx * 0.78, pad + 0.45, tz + nz * 0.78, 1.8, 0.06, 0.36, ang, 1.8);
+          addBox(cb, tx - nx * 0.78, pad + 0.45, tz - nz * 0.78, 1.8, 0.06, 0.36, ang, 1.8);
+        }
+        // architectural limestone planter wall bordering the terrace
+        addBox(lb, mxE + nx * 4.2, pad - 0.15, mzE + nz * 4.2, len * 0.58, 0.72, 0.55, ang, 1.6);
+      }
+
+      // architectural "VISTA GRANDE" sign mounted cleanly on the outer Grand Ave balcony fascia
+      if (isGrandSW && !signPlaced && len >= 14) {
+        signPlaced = true;
+        signs.push({ x: mxE, z: mzE, ux, uz, nx, nz, y: y1 - 0.12, out: balcOut + 0.16, name: 'VISTA GRANDE DINING COMPLEX' });
+        doors.push([mxE + nx * 4.5, mzE + nz * 4.5]);
+      }
+    } else {
+      // Uphill NE kitchen/service wall & short stepping wall segments: warm buff architectural limestone panels
+      const winKind = isService && len >= 6 ? 2 : 0;   // high ribbon windows on long service walls, solid limestone on short returns
+      const sp = len / Math.max(1, Math.round(len / 3.2));
+      wallQuad(lb, p, q, yBot, y2 + 0.05, nx, nz, lTs, [0, pad, sp, H1], [len, pad, sp, H1], [1.8, 1.3, winKind, seed], [H2, 0, 0, 0], [3, 0, 0.25, 0]);
+      // horizontal dark-bronze reveal at mezzanine level
+      addBox(fb, (p[0] + q[0]) / 2 + nx * 0.06, y1 - 0.10, (p[1] + q[1]) / 2 + nz * 0.06, len + 0.12, 0.20, 0.16, ang, 1);
+    }
+
+    // ---- 3) Iconic sweeping cantilevered roof wing (2.65 m overhang with warm cedar plank soffit & dark-bronze knife-edge fascia)
+    const e0 = roofOut[i], e1 = roofOut[j];
+    const eL = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]);
+    if (eL > 0.2) {
+      // warm cedar wood soffit underside (extends inward to recessed L2 wall too so zero gap!)
+      const pIn = isPublicLong ? [p[0] - nx * 1.0, p[1] - nz * 1.0] : p;
+      const qIn = isPublicLong ? [q[0] - nx * 1.0, q[1] - nz * 1.0] : q;
+      horizQuad(cb, pIn, qIn, e1, e0, y2 - 0.02, -1, 1.8);
+      horizQuad(rb, p, q, e1, e0, y2 + ROOF_T, 1, 1.0);
+      // stepped dark-bronze knife-edge metal fascia
+      const eAng = Math.atan2(e1[1] - e0[1], e1[0] - e0[0]);
+      addBox(fb, (e0[0] + e1[0]) / 2, y2 - 0.04, (e0[1] + e1[1]) / 2, eL + 0.16, ROOF_T + 0.08, 0.18, eAng, 1);
+      addBox(bucket('metal_silver'), (e0[0] + e1[0]) / 2, y2 + ROOF_T - 0.02, (e0[1] + e1[1]) / 2, eL + 0.20, 0.07, 0.22, eAng, 1);
+    }
+  }
+
+  // ---- 4) Crowning double-height Clerestory Light-Monitor Pavilion over the main dining hall
+  {
+    const mC = [506.0, 153.2], mAng = 0.585; // 33.5 deg aligned with Vista Grande's principal axis
+    const mW = 28.0, mD = 14.5, mY0 = y2 + ROOF_T - 0.05, mH = 2.35;
+    addLandmarkBox(bucket, { c: mC, w: mW, d: mD, h: H2 + ROOF_T + mH, y0: H2 + ROOF_T - 0.05, ang: mAng, mat: 'vg_glass', win: 'curtain', spacing: 1.6, winH: 1.9, floorH: mH, coping: 0, roofMat: 'roof_flat_new' }, pad, seed);
+    // cantilevered monitor canopy roof (+2.1 m overhang) with warm cedar soffit & dark-bronze fascia
+    const ca = Math.cos(mAng), sa = Math.sin(mAng);
+    const mc = (u, v) => [mC[0] + u * ca - v * sa, mC[1] + u * sa + v * ca];
+    const hw = mW / 2 + 2.1, hd = mD / 2 + 2.1;
+    const R = [mc(-hw, -hd), mc(hw, -hd), mc(hw, hd), mc(-hw, hd)];
+    const yMY = mY0 + mH;
+    horizQuad(cb, R[0], R[1], R[2], R[3], yMY, -1, 1.8);
+    horizQuad(rb, R[0], R[1], R[2], R[3], yMY + 0.36, 1, 1.0);
+    for (let k = 0; k < 4; k++) {
+      const a0 = R[k], b0 = R[(k + 1) % 4];
+      const L = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]);
+      addBox(fb, (a0[0] + b0[0]) / 2, yMY - 0.03, (a0[1] + b0[1]) / 2, L + 0.14, 0.42, 0.16, Math.atan2(b0[1] - a0[1], b0[0] - a0[0]), 1);
+    }
+  }
+
+  // ---- 5) Rooftop Solar PV Arrays flanking the clerestory monitor + clean mechanical screen
+  {
+    const mAng = 0.585, ux = Math.cos(mAng), uz = Math.sin(mAng), vx = -uz, vz = ux;
+    const pb = bucket('solar_pv');
+    const yR = y2 + ROOF_T + 0.06;
+    const placeBank = (uCenter, vCenter, nU, nV) => {
+      for (let iv = 0; iv < nV; iv++) for (let iu = 0; iu < nU; iu++) {
+        const u = uCenter + (iu - (nU - 1) / 2) * 2.85, v = vCenter + (iv - (nV - 1) / 2) * 2.8;
+        const x = 506.0 + u * ux + v * vx, z = 153.2 + u * uz + v * vz;
+        if (!insideRing(x, z, outer)) continue;
+        const pt = (du, dv) => [x + du * ux + dv * vx, z + du * uz + dv * vz];
+        const a0 = pt(-1.25, -0.8), a1 = pt(1.25, -0.8), b1 = pt(1.25, 0.8), b0 = pt(-1.25, 0.8);
+        const yLo = yR + 0.28, yHi = yLo + 0.34;
+        const i0 = pb.vert(a0[0], yLo, a0[1], -vx * 0.21, 0.98, -vz * 0.21, 0, 0);
+        const i1 = pb.vert(a1[0], yLo, a1[1], -vx * 0.21, 0.98, -vz * 0.21, 1.5, 0);
+        const i2 = pb.vert(b1[0], yHi, b1[1], -vx * 0.21, 0.98, -vz * 0.21, 1.5, 1.0);
+        const i3 = pb.vert(b0[0], yHi, b0[1], -vx * 0.21, 0.98, -vz * 0.21, 0, 1.0);
+        const cr = (a1[0] - a0[0]) * (b1[1] - a0[1]) - (a1[1] - a0[1]) * (b1[0] - a0[0]);
+        if (cr < 0) { pb.tri(i0, i1, i2); pb.tri(i0, i2, i3); } else { pb.tri(i0, i2, i1); pb.tri(i0, i3, i2); }
+        addBox(fb, x, yR, z, 1.8, 0.38, 0.08, mAng, 1);
+      }
+    };
+    placeBank(0, 14.5, 8, 2);
+    placeBank(0, -14.0, 6, 2);
+    // neat dark-bronze louvered rooftop mechanical equipment screen on NE service side
+    const mx = 506.0 - 16.5 * ux - 10.5 * vx, mz = 153.2 - 16.5 * uz - 10.5 * vz;
+    if (insideRing(mx, mz, outer)) addBox(fb, mx, yR, mz, 7.2, 1.55, 4.4, mAng, 1);
+  }
+
+  return H2 + ROOF_T + 2.8;
 }
 
 // ---------------------------------------------------------------------------------------------

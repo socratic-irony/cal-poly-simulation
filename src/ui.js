@@ -7,6 +7,8 @@ export const LANDMARKS = [
   { label: 'Rec Center', re: /Recreation Center/, dist: 170, az: 240, h: 45, walk: [-40, 40] },
   { label: 'University Union', re: /University Union/, dist: 120, az: 200, h: 30, walk: [0, 40] },
   { label: 'Performing Arts', re: /Cohan/, dist: 150, az: 235, h: 38, walk: [-40, 30] },
+  { label: 'Vista Grande', re: /Vista Grande Dining Complex/, dist: 85, az: 225, h: 16, walk: [-42, 35] },
+  { label: 'yakʔitʸutʸu (YTT)', re: /^172C /, dist: 155, az: 225, h: 36, walk: [-45, 30] },
   { label: 'Business (Orfalea)', re: /Orfalea College Of Business Building/, dist: 120, az: 170, h: 30, walk: [10, 35] },
   { label: 'Engineering IV', re: /Engineering IV/, dist: 120, az: 200, h: 30, walk: [0, 40] },
   { label: 'Poly Canyon Village', re: /Corralitos/, dist: 190, az: 200, h: 55, walk: [-30, 40] },
@@ -37,12 +39,13 @@ export function setupUI(app) {
   #bar button:hover{background:#2c3d52}
   #bar label{display:flex;align-items:center;gap:6px}
   #bar input[type=range]{width:120px}
+  #lbl-time{display:inline-block;width:62px;text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap}
   #tip{position:fixed;pointer-events:none;background:rgba(10,14,20,.82);color:#fff;font-size:12px;padding:5px 8px;border-radius:6px;z-index:6;display:none;max-width:260px}
   `;
   document.head.appendChild(style);
   const tip = document.createElement('div'); tip.id = 'tip'; document.body.appendChild(tip);
 
-  const fmtT = (h) => { const H = Math.floor(h), M = Math.round((h - H) * 60); return `${((H + 11) % 12) + 1}:${String(M).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; };
+  const fmtT = (h) => { const mins = ((Math.round(h * 60) % 1440) + 1440) % 1440; const H = Math.floor(mins / 60), M = mins % 60; return `${((H + 11) % 12) + 1}:${String(M).padStart(2, '0')} ${H < 12 ? 'AM' : 'PM'}`; };
   const lbl = bar.querySelector('#lbl-time'); lbl.textContent = fmtT(sky.hour);
   bar.querySelector('#rng-time').addEventListener('input', (e) => { const h = parseFloat(e.target.value); sky.setTime(h); lbl.textContent = fmtT(h); });
   bar.querySelector('#rng-season').addEventListener('input', (e) => { app.terrainUniforms.uDry.value = parseFloat(e.target.value); });

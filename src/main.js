@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './atmosphere.js';      // must patch the fog shader chunks before any material compiles
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadJSON, loadFloat32, url, loadImage } from './util.js';
-import { Heightfield, buildTerrainMeshes } from './heightfield.js';
+import { Heightfield, buildTerrainMeshes, smoothTerrainCore } from './heightfield.js';
 import { rasterizeGround, buildGroundArrays, makeTerrainMaterial, buildAOTexture } from './ground.js';
 import { Clouds } from './clouds.js';
 import { createMaterials, buildBuildings } from './buildings.js';
@@ -80,6 +80,7 @@ async function init() {
   ]);
   app.data = data;
   const sm = smoothRoads(data); console.log('smoothed roads', sm);
+  smoothTerrainCore(data.terrain, coreArr, data);
   const farArr = data.terrain.far ? await loadFloat32('data/terrain_far.bin').catch(() => null) : null;
   const hf = new Heightfield(data.terrain, coreArr, outerArr, farArr);
   app.hf = hf;
@@ -87,7 +88,7 @@ async function init() {
   say('Painting ground from OpenStreetMap…');
   const gcImg = await loadImage(url('data/ground_cls.png')).catch(() => null);
   const splat = rasterizeGround(data, gcImg); app.splat = splat;
-  const arrays = await buildGroundArrays(1024);
+  const arrays = await buildGroundArrays(QUALITY === 'low' ? 1024 : 2048);
   const uni = {};
   const macroTex = new THREE.TextureLoader().load(url('data/macro.jpg'));
   macroTex.colorSpace = THREE.SRGBColorSpace; macroTex.flipY = false; macroTex.wrapS = macroTex.wrapT = THREE.ClampToEdgeWrapping; macroTex.anisotropy = 8;
@@ -119,13 +120,13 @@ async function init() {
   scene.add(trees.group);
   app.trees = trees; trees.update(camera, true);
   app.terrainUniforms.uAO.value = buildAOTexture(data, trees.placed);
-  if (QUALITY !== 'low') app.grass = new Grass(scene, hf, occ, splat.canvasB, app.terrainUniforms);
+  if (QUALITY !== 'low') app.grass = new Grass(scene, hf, occ, splat, app.terrainUniforms);
   console.log('trees', trees.total, Object.fromEntries(Object.entries(trees.placed).map(([k, v]) => [k, v.length])));
 
   say('Laying sidewalks, curbs and paths…');
-  const pav = buildPavements(data, hf); scene.add(pav.group);
+  const pav = buildPavements(data, hf, renderer.capabilities.getMaxAnisotropy()); scene.add(pav.group);
   const desire = buildDesirePaths(data, hf, b.doors, splat); scene.add(desire.group); app.desire = desire;
-  console.log('pavements', pav.nWalk, 'walk ribbons', pav.nCurb, 'curbed streets', 'desire paths', desire.count);
+  console.log('pavements', pav.nRoad, 'road ribbons', pav.nWalk, 'walk ribbons', pav.nCurb, 'curbed streets', 'desire paths', desire.count);
   say('Painting roads and placing street furniture…');
   const marks = buildRoadMarks(data, hf);
   scene.add(marks.group);
@@ -206,7 +207,7 @@ function frame() {
   if (app.stars) { app.stars.mat.opacity = Math.max(0, NIGHT.value * 1.2 - 0.2); app.stars.pts.position.copy(camera.position); }
   if (app.tour) app.tour.update(dt);
   if (app.trees && app.ready) app.trees.update(camera);
-  if (app.grass && app.ready) app.grass.update(camera.position, tsec);
+  if (app.grass && app.ready) app.grass.update(camera, tsec);
   if (app.labels && !app.shooting) app.labels.update();
   if (app.ready) {
     const walking = app.walk && app.walk.active;
@@ -248,12 +249,12 @@ function loop(now = performance.now()) {
   if (cameraMoved()) poke();
   if (!busy) { winStart = now; winFrames = 0; return; }       // adaptive resolution only judges active frames
   winFrames++;
-  if (now - winStart > 2500) {
+  if (now - winStart > 4000) {
     const fps = (winFrames * 1000) / (now - winStart);
     winStart = now; winFrames = 0;
     if (params.get('auto') !== '0' && !document.hidden) {
       let pr = curPR;
-      if (fps < 24 && curPR > 0.75) pr = Math.max(0.75, curPR - 0.25);
+      if (fps < 18 && curPR > 0.75) pr = Math.max(0.75, curPR - 0.25);
       else if (fps > 52 && curPR < MAX_PR) pr = Math.min(MAX_PR, curPR + 0.25);
       if (pr !== curPR) {
         curPR = pr; renderer.setPixelRatio(pr);
@@ -268,7 +269,7 @@ function loop(now = performance.now()) {
 app.view = (pos, target) => {
   camera.position.set(...pos); controls.target.set(...target); controls.update();
   if (app.trees) { camera.updateMatrixWorld(); app.trees.update(camera, true); }
-  if (app.grass) { app.grass.last = [1e9, 1e9]; app.grass.update(camera.position, performance.now() / 1000); }
+  if (app.grass) { app.grass.last = [1e9, 1e9, 0, 0]; app.grass.update(camera, performance.now() / 1000); }
   frame();
 };
 // look at a ground point from a given compass azimuth (deg, direction the camera sits in), distance, and height above target
