@@ -29,8 +29,8 @@ All PBR textures are CC0 from [Poly Haven](https://polyhaven.com) and [ambientCG
 - `roof_clay` ← Poly Haven `clay_roof_tiles_02`
 - `roof_clay_dark` ← Poly Haven `clay_roof_tiles_03`
 - `roof_grey` ← Poly Haven `grey_roof_01`
-- `asphalt` ← Poly Haven `asphalt_02`
-- `sidewalk` ← Poly Haven `concrete_floor_01`
+- `asphalt` ← Poly Haven `asphalt_04`
+- `sidewalk` ← Poly Haven `concrete_pavement_02`
 - `pavers` ← Poly Haven `concrete_pavers`
 - `dry_ground` ← Poly Haven `dry_ground_01`
 - `farm_soil` ← Poly Haven `farm_soil`
