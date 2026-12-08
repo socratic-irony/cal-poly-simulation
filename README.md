@@ -1,5 +1,7 @@
 # Cal Poly San Luis Obispo in 3D
 
+![The Robert E. Kennedy Library in the 3D campus model, with hills behind](docs/hero.jpg)
+
 A model of the Cal Poly SLO campus and the hills around it that you can explore in your web browser.
 It is built from real map, elevation and aerial photo data.
 
