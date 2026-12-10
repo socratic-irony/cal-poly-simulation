@@ -86,6 +86,7 @@ export function createMaterials(manifest, anisotropy = 8) {
     mk('pac_panel', '#b5a78e');
     mk('ochre_panel', '#c79f55');     // Bonderson / Engineering IV gold slate-look panels
     mk('vg_limestone', '#d4c9b6', { reflect: 0.28 });   // Vista Grande warm buff architectural concrete/limestone
+    mk('admin_panel', '#a6a9a5');                       // Administration (Building 1) grey cladding panels
     mk('ytt_white', '#ebe7de', { reflect: 0.35 });      // yakʔitʸutʸu crisp California alabaster-white architectural stucco/panels
     mk('ytt_sand', '#d1c4ae', { reflect: 0.35 });       // yakʔitʸutʸu refined warm sandstone-travertine lower storeys
   }
@@ -143,6 +144,12 @@ export function createMaterials(manifest, anisotropy = 8) {
   // landmark detailing: PAC's red roof fascia, pale parapet coping / cast-stone banding
   mats.fascia_red = new THREE.MeshStandardMaterial({ color: 0x8b2b20, metalness: 0.35, roughness: 0.48 });
   mats.coping = new THREE.MeshStandardMaterial({ color: 0xd7d1c3, roughness: 0.8, metalness: 0 });
+  // Administration (Building 1): white precast fins and roof, darker checker panels, smoked slit windows, brown arch louvres
+  mats.admin_white = new THREE.MeshStandardMaterial({ color: 0xe4e1d8, roughness: 0.78, metalness: 0 });
+  mats.admin_shade = new THREE.MeshStandardMaterial({ color: 0x777c7c, roughness: 0.8, metalness: 0.05 });
+  mats.admin_glass = new THREE.MeshStandardMaterial({ color: 0x202a31, roughness: 0.14, metalness: 0.65 });
+  mats.admin_louvre = new THREE.MeshStandardMaterial({ color: 0x6b5648, roughness: 0.7, metalness: 0.1 });
+  mats.admin_tan = new THREE.MeshStandardMaterial({ color: 0x9b8970, roughness: 0.85, metalness: 0 });   // colonnade columns
   for (const [k, c] of [['fin_orange', 0xe26a1c], ['fin_amber', 0xeaa722], ['fin_yellow', 0xdecb36], ['fin_green', 0x76a838], ['fin_lime', 0xb2c836], ['fin_red', 0xbc3c26], ['fin_teal', 0x2b928f]])
     mats[k] = new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.12, metalness: 0.08, emissive: c, emissiveIntensity: 0.08, transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide });   // laminated coloured glass fins (yakʔitʸutʸu lounges)
   mats.frame_bronze = new THREE.MeshStandardMaterial({ color: 0x3b312a, roughness: 0.38, metalness: 0.62 });
@@ -383,6 +390,12 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
       if (b.n) info.push({ id: b.id, name: b.n, cx, cz, h: top, pad });
       continue;
     }
+    if (b.id === ADMIN_ID) {   // by id: a farm building out west is also called "Administration"
+      const top = addAdministration(bucket, pad, yBot, seed, signs, doors);
+      colliders.push({ id: b.id, p: P, top: pad + top + 4, base: yBot, name: b.n, kind: s.kind, cx, cz });
+      if (b.n) info.push({ id: b.id, name: b.n, cx, cz, h: top, pad });
+      continue;
+    }
     if (s.vistaGrande) {
       const top = addVistaGrande(bucket, b, s, pad, yBot, seed, mats, signs, doors);
       colliders.push({ id: b.id, p: P, top: pad + top + 4, base: yBot, name: b.n, kind: s.kind, cx, cz });
@@ -523,7 +536,7 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
         for (let k = 0; k < nP; k++) {
           const t = (k / (nP - 1)) * (len - arc.w) + arc.w / 2;
           if (arc.round) addColumn(bucket('concrete_plain'), p[0] + ux * t - nx * arc.w * 0.9, yBot, p[1] + uz * t - nz * arc.w * 0.9, arc.w / 2, yA - yBot);
-          else addBox(wb, p[0] + ux * t - nx * arc.w / 2, yBot, p[1] + uz * t - nz * arc.w / 2, arc.w, yA - yBot, arc.w, ang, ts, pa);
+          else addBox(arc.mat ? bucket(arc.mat) : wb, p[0] + ux * t - nx * arc.w / 2, yBot, p[1] + uz * t - nz * arc.w / 2, arc.w, yA - yBot, arc.w, ang, ts, pa);
         }
       }
       if (hasPitched && len > 6 && s.kind !== 'greenhouse') {
@@ -656,6 +669,11 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
     }
     // ---- explicit volumes from the landmark table (glazed lanterns, towers) with optional louvers
     if (s.boxes && !(b._part > 0)) for (const bx of s.boxes) addLandmarkBox(bucket, bx, pad, seed);
+    if (s.stairs && !(b._part > 0)) for (const st of s.stairs) addStair(bucket, st, pad);
+    if (s.clocks && !(b._part > 0)) for (const ck of s.clocks) {
+      const [nx, nz] = ck.n, ux = -nz, uz = nx, R = ck.r, [x, z] = ck.c;
+      addQuad(bucket('clock'), [[x - ux * R, pad + ck.y - R, z - uz * R], [x + ux * R, pad + ck.y - R, z + uz * R], [x + ux * R, pad + ck.y + R, z + uz * R], [x - ux * R, pad + ck.y + R, z - uz * R]], [nx, 0, nz], [[1, 0], [0, 0], [0, 1], [1, 1]]);
+    }
     if (s.lanterns && !(b._part > 0)) for (const ln of s.lanterns) addLantern(bucket, b._full || P, pad, s.h, ln, seed);
     // ---- breezeway under a bridge part: soffit (with a light strip) + paved floor
     if (lift) {
@@ -1740,7 +1758,7 @@ function buildSigns(signs) {
     ctx.fillStyle = '#4a3b2b'; ctx.fillText(text, 0, 0, CW - 12);
     ctx.restore();
     // quad: width from the measured text, 0.42 m tall letters
-    const w = Math.max(1.2, (tw / 40) * 0.36), h = 0.55;
+    const k0 = sg.scale || 1, w = Math.max(1.2, (tw / 40) * 0.36) * k0, h = 0.55 * k0;
     const u0 = (cx + CW / 2 - tw / 2 - 4) / cv.width, u1 = (cx + CW / 2 + tw / 2 + 4) / cv.width;
     const v0 = 1 - (cy + CH) / cv.height, v1 = 1 - cy / cv.height;
     const ox = sg.x + sg.nx * (sg.out + 0.02), oz = sg.z + sg.nz * (sg.out + 0.02);
@@ -2387,6 +2405,170 @@ function addVistaGrande(bucket, b, s, pad, yBot, seed, mats, signs, doors) {
   }
 
   return H2 + ROOF_T + 2.8;
+}
+
+// four corners in loop order, wound so the front face looks along `nrm`
+function addQuad(bk, C, nrm, uv) {
+  const ids = C.map((c, i) => bk.vert(c[0], c[1], c[2], nrm[0], nrm[1], nrm[2], uv ? uv[i][0] : (c[0] + c[2]) / 1.6, uv ? uv[i][1] : c[1] / 1.6));
+  const [a, b, c] = C, e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const front = (e[1] * f[2] - e[2] * f[1]) * nrm[0] + (e[2] * f[0] - e[0] * f[2]) * nrm[1] + (e[0] * f[1] - e[1] * f[0]) * nrm[2] > 0;
+  for (const [i, j, k] of [[0, 1, 2], [0, 2, 3]]) { if (front) bk.tri(ids[i], ids[j], ids[k]); else bk.tri(ids[i], ids[k], ids[j]); }
+}
+
+// open concrete stair beside a wall, rising from a to b: treads plus a solid sloping parapet each side
+function addStair(bucket, st, pad) {
+  const bk = bucket(st.mat || 'concrete_board');
+  const [ax, az] = st.a, [bx, bz] = st.b;
+  const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, ang = Math.atan2(uz, ux);
+  const n = Math.round(st.rise / 0.18);
+  for (let k = 0; k < n; k++) {
+    const t = (k + 0.5) * len / n, y = pad + (k + 1) * st.rise / n;
+    addBox(bk, ax + ux * t, y - 0.4, az + uz * t, len / n + 0.02, 0.4, st.w, ang, 1.6);
+  }
+  for (const side of [-1, 1]) {
+    const nx = -uz * side, nz = ux * side;
+    const at = (end, off, y) => [(end ? bx : ax) + nx * off, y, (end ? bz : az) + nz * off];
+    const o0 = st.w / 2, o1 = st.w / 2 + 0.22, lo = pad - 0.4, hi = pad + st.rise - 0.4, H = 1.45;
+    for (const [off, s] of [[o1, 1], [o0, -1]]) addQuad(bk, [at(0, off, lo), at(1, off, hi), at(1, off, hi + H), at(0, off, lo + H)], [nx * s, 0, nz * s]);
+    addQuad(bk, [at(0, o0, lo + H), at(0, o1, lo + H), at(1, o1, hi + H), at(1, o0, hi + H)], [0, 1, 0]);
+    addQuad(bk, [at(0, o0, lo), at(0, o1, lo), at(0, o1, lo + H), at(0, o0, lo + H)], [-ux, 0, -uz]);
+    addQuad(bk, [at(1, o0, hi), at(1, o1, hi), at(1, o1, hi + H), at(1, o0, hi + H)], [ux, 0, uz]);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Administration (Building 1, State Division of Architecture, 1963). A five-storey slab raised on
+// columns over a recessed glass lobby; white vertical fins on the long faces, checkered panels with
+// slit windows on the ends; a thin overhanging roof carried on a run of shallow arches. South of it,
+// a two-storey wing of blank brick boxes and glazed links. Massing from the footprint and LiDAR
+// (tower 21.4 m, wing 9 m), facades from 1960s and 2005 photographs.
+const ADMIN_ID = 45638402;
+function addAdministration(bucket, pad, yBot, seed, signs, doors) {
+  const O = [246, -61.9], U = [0.978, 0.2087], V = [-0.2087, 0.978], W = 39.2, D = 17.5;
+  const at = (u, v) => [O[0] + U[0] * u + V[0] * v, O[1] + U[1] * u + V[1] * v];
+  // the site falls about 4 m from the road to the west end: the colonnade stands at road level (`base`)
+  // with a lower storey showing beneath it downhill. Heights below are above `base`.
+  const E = 4.2, base = pad + E;
+  const G = 3.8, T = 13.8, SPRING = 14.2, CROWN = 16.2, SLAB = 16.8, ROOF = 17.2, OV = 1.9, INSET = 2.4;
+  const white = bucket('admin_white'), shade = bucket('admin_shade'), win = bucket('admin_glass'), louvre = bucket('admin_louvre');
+  const panel = bucket('admin_panel'), glass = bucket('vg_glass'), conc = bucket('concrete_plain'), brick = bucket('brick_terracotta');
+
+  // facade-shaded wall between two ground points, outward normal to the right of travel
+  const wall = (bk, p, q, y0, y1, Bv, spacing, floorH) => {
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = (q[1] - p[1]) / len, nz = -(q[0] - p[0]) / len;
+    const sp = len / Math.max(1, Math.round(len / spacing));
+    const v = (c, y, u) => bk.vert(c[0], y, c[1], nx, 0, nz, u, y, [u, pad, sp, floorH], Bv, [y1 - pad, 0, 0, 0], [0, 0, 0.08, 0]);
+    const v0 = v(p, y0, 0), v1 = v(q, y0, len), v2 = v(q, y1, len), v3 = v(p, y1, 0);
+    bk.tri(v1, v0, v3); bk.tri(v1, v3, v2);
+  };
+  const curtain = (p, q, y0, y1) => wall(glass, p, q, y0, y1, [1.4, 3.4, 6, seed], 1.5, 4.4);
+
+  const corners = [[0, 0], [W, 0], [W, D], [0, D]];
+  const inner = [[INSET, INSET], [W - INSET, INSET], [W - INSET, D - INSET], [INSET, D - INSET]];
+  // lobby glazing, the soffit over the colonnade, and a terrace slab under it all
+  for (let i = 0; i < 4; i++) curtain(at(...inner[i]), at(...inner[(i + 1) % 4]), base, base + G);
+  const flat = (bk, pts, y, up) => addQuad(bk, pts.map((c) => [c[0], y, c[1]]), [0, up, 0]);
+  flat(conc, corners.map((c) => at(...c)), base + G, -1);
+  flat(conc, corners.map((c) => at(...c)), base + 0.08, 1);
+
+  for (let f = 0; f < 4; f++) {
+    const a = at(...corners[f]), b = at(...corners[(f + 1) % 4]);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
+    const nx = uz, nz = -ux, ang = Math.atan2(uz, ux), long = f % 2 === 0;
+    const P = (t, out) => [a[0] + ux * t + nx * out, a[1] + uz * t + nz * out];
+    const box = (bk, t, out, y0, w, h, d) => { const c = P(t, out); addBox(bk, c[0], base + y0, c[1], w, h, d, ang, 1.6); };
+    const bays = long ? 5 : 2, bayW = len / bays;
+
+    for (let k = 0; k <= bays; k++) { const c = P(Math.min(len - 0.45, Math.max(0.45, k * bayW)), -0.45); addBox(bucket('admin_tan'), c[0], base, c[1], 0.6, G, 0.6, ang, 1.6); }
+    if (long) curtain(a, b, yBot, base + 0.1); else wall(panel, a, b, yBot, base + 0.1, [0, 0, 0, seed], len, E);
+    box(white, len / 2, 0.02, -0.12, len + 0.3, 0.3, 0.3);
+    box(white, len / 2, 0.02, G - 0.05, len + 0.3, 0.45, 0.3);                        // floor-slab edge
+
+    wall(panel, a, b, base + G, base + T, [0, 0, 0, seed], len, T - G);
+    const fh = (T - G - 0.4) / 4;
+    if (long) {
+      const m = len / 28;
+      for (let i = 0; i < 28; i++) for (let fl = 0; fl < 4; fl++) box(win, (i + 0.5) * m, 0.02, G + 0.55 + fl * fh, m * 0.5, fh * (((i + fl) % 3) ? 0.74 : 0.5), 0.07);
+      for (let i = 0; i <= 28; i++) box(white, i * m, 0.26, G + 0.3, 0.17, T - G + 0.1, 0.56);
+    } else {
+      const m = len / 14;
+      for (let fl = 0; fl < 4; fl++) for (let i = 0; i < 14; i++) {
+        const t = (i + 0.5) * m, y = G + 0.45 + fl * fh;
+        if (fl < 3 && i % 2 === 1) box(win, t, 0.02, y + 0.2, 0.55, 1.5, 0.08);
+        if ((i + fl) % 2 === 0) box(shade, t, 0.01, y + (fl < 3 ? 1.75 : 0.25), m - 0.1, 0.55, 0.05);
+        if (fl === 3 && i % 2 === 1) box(shade, t, 0.01, y + 1.1, m - 0.1, 0.55, 0.05);
+      }
+      for (const t of [0.12, len - 0.12]) box(white, t, 0.08, G + 0.3, 0.34, T - G + 0.1, 0.34);
+    }
+
+    // ---- arcaded roof: an arch over each bay at the wall, coving out to a flat, thin roof edge, so the
+    // piers between arches flare into brackets; ends are mitred so neighbouring faces meet on the diagonal
+    const cove = (o) => 1 - (1 - o / OV) ** 1.7;
+    const yv = (t, o) => {
+      let y = SPRING;
+      if (t > 0 && t < len) {
+        const k = Math.min(bays - 1, Math.floor(t / bayW)), x = (t - (k + 0.5) * bayW) / (bayW / 2 - 0.22);
+        y += (CROWN - SPRING) * Math.sqrt(Math.max(0, 1 - x * x));
+      }
+      return base + y + (SLAB - y) * cove(o);
+    };
+    const stations = (o) => {
+      const ts = [-o];
+      for (let k = 0; k < bays; k++) for (let j = 0; j <= 16; j++) ts.push(k * bayW + 0.22 + (bayW - 0.44) * (1 - Math.cos((j / 16) * Math.PI)) / 2);
+      ts.push(len + o);
+      return ts;
+    };
+    const V3 = (t, o, y) => { const c = P(t, o); return [c[0], y, c[1]]; };
+    const rows = [0, 0.3, 0.7, 1.2, OV];
+    for (let r = 0; r + 1 < rows.length; r++) {
+      const o0 = rows[r], o1 = rows[r + 1], s0 = stations(o0), s1 = stations(o1);
+      for (let i = 0; i + 1 < s0.length; i++) {
+        const y00 = yv(s0[i], o0), y10 = yv(s0[i + 1], o0), y11 = yv(s1[i + 1], o1), y01 = yv(s1[i], o1);
+        const gt = (y10 - y00) / Math.max(0.05, s0[i + 1] - s0[i]), go = (y01 - y00) / (o1 - o0);
+        const nm = Math.hypot(gt, go, 1);
+        addQuad(white, [V3(s0[i], o0, y00), V3(s0[i + 1], o0, y10), V3(s1[i + 1], o1, y11), V3(s1[i], o1, y01)], [(gt * ux + go * nx) / nm, -1 / nm, (gt * uz + go * nz) / nm]);
+      }
+    }
+    const face = stations(0).slice(1, -1);
+    const wallLine = [0, ...face, len];
+    for (let i = 0; i + 1 < wallLine.length; i++) addQuad(louvre, [V3(wallLine[i], 0, base + T), V3(wallLine[i + 1], 0, base + T), V3(wallLine[i + 1], 0, yv(wallLine[i + 1], 0)), V3(wallLine[i], 0, yv(wallLine[i], 0))], [nx, 0, nz]);
+    for (let t = 0.5; t < len - 0.3; t += 0.55) { const top = yv(t, 0) - base - 0.08; if (top > T + 0.3) box(shade, t, 0.04, T, 0.07, top - T, 0.08); }
+    box(white, len / 2, 0.06, T - 0.12, len + 0.1, 0.24, 0.2);
+    box(white, len / 2, OV, SLAB, len + OV * 2 + 0.16, ROOF - SLAB, 0.16);             // roof-slab edge
+  }
+  flat(bucket('roof_flat_new'), [at(-OV, -OV), at(W + OV, -OV), at(W + OV, D + OV), at(-OV, D + OV)], base + ROOF - 0.02, 1);
+
+  // ---- two-storey wing: blank brick boxes with glazed links
+  const H = 8.8;
+  const ring = [[240.9, -57], [244.7, -56.2], at(0, D), at(31.6, D), [271.4, -26.4], [274.4, -25.8], [269.8, -4.7], [231.4, -13]];
+  const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+  const seg = (i, t0, t1, kind) => {
+    const p = mix(ring[i], ring[(i + 1) % ring.length], t0), q = mix(ring[i], ring[(i + 1) % ring.length], t1);
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = (q[1] - p[1]) / len, nz = -(q[0] - p[0]) / len, ang = Math.atan2(q[1] - p[1], q[0] - p[0]);
+    const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
+    const top = kind === 'under' ? E + G : H;   // edges shared with the tower stop at its first floor
+    if (kind === 'glass') {
+      curtain(p, q, yBot, pad + H);
+    } else wall(brick, p, q, yBot, pad + top, [0, 0, 0, seed], len, top);
+    if (kind !== 'under') addBox(white, mx + nx * 0.03, pad + H - 0.05, mz + nz * 0.03, len + 0.2, 0.34, 0.3, ang, 1.6);
+    return { mx, mz, nx, nz, ux: (q[0] - p[0]) / len, uz: (q[1] - p[1]) / len };
+  };
+  seg(0, 0, 1, 'brick'); seg(1, 0, 1, 'under'); seg(2, 0, 1, 'under');
+  const link = seg(3, 0, 1, 'glass');
+  seg(4, 0, 1, 'brick');
+  const front = seg(5, 0, 1, 'brick');
+  seg(6, 0, 0.6, 'brick'); seg(6, 0.6, 0.82, 'glass'); seg(6, 0.82, 1, 'brick');
+  seg(7, 0, 0.35, 'brick'); seg(7, 0.35, 0.65, 'glass'); seg(7, 0.65, 1, 'brick');
+  const contour = ring.map((c) => new THREE.Vector2(c[0], c[1])), rb = bucket('roof_flat');
+  for (const t of THREE.ShapeUtils.triangulateShape(contour, [])) {
+    const [a, b, c] = t.map((i) => contour[i]);
+    const ids = [a, b, c].map((v) => rb.vert(v.x, pad + H + 0.02, v.y, 0, 1, 0, v.x, v.y));
+    if ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 0) rb.tri(ids[0], ids[1], ids[2]); else rb.tri(ids[0], ids[2], ids[1]);
+  }
+  // set south of centre, clear of the big tree standing in front of this wall
+  signs.push({ x: front.mx + front.ux * 5, z: front.mz + front.uz * 5, ux: front.ux, uz: front.uz, nx: front.nx, nz: front.nz, y: pad + 5.9, out: 0.06, scale: 2.1, name: 'ADMINISTRATION' });
+  doors.push([link.mx + link.nx * 3, link.mz + link.nz * 3]);
+  return E + ROOF;
 }
 
 // ---------------------------------------------------------------------------------------------
