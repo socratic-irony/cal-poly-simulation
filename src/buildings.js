@@ -2182,19 +2182,38 @@ function addVistaGrande(bucket, b, s, pad, yBot, seed, mats, signs, doors) {
   // 2) Walk every facade edge: public dining facades (SW Grand Ave, NW Campus, SE Terrace) get deep verandas,
   //    wraparound Level 2 glass-railed dining balconies, panoramic glazing, limestone piers & cedar louver screens;
   //    the uphill NE service wall gets warm buff limestone panels + high clerestory ribbons.
+  // edge k runs from vertex k to k+1; public long edges are the ones whose glazing is set back
+  const edge = (k) => {
+    const a = (k + n) % n, c = (a + 1) % n;
+    const dx = outer[c * 2] - outer[a * 2], dz = outer[c * 2 + 1] - outer[a * 2 + 1], len = Math.hypot(dx, dz);
+    const isService = len > 0 && (dz * 0.55 + dx * 0.83) / len > 0.65;
+    return { dx, dz, len, isService, recessed: !isService && len >= 6.5 };
+  };
+  // set-back walls cross each other (closing the shell) only at a convex corner between two recessed edges
+  const closedCorner = (k0, k1) => { const a = edge(k0), c = edge(k1); return a.recessed && c.recessed && a.dx * c.dz - a.dz * c.dx > 0; };
+  // limestone end wall of a recess, p-line to set-back line, drawn from both sides so no sightline slips past it
+  const returnCheek = (e0, e1, yA, yB, ux, uz, depth) => {
+    const hgt = yB - yA;
+    for (const sg of [-1, 1]) {
+      const rx = ux * sg, rz = uz * sg;
+      const vtx = (e, y, u) => lb.vert(e[0], y, e[1], rx, 0, rz, u / lTs, (y - yA) / lTs, [u, yA, 1, hgt], [0, 0, 0, seed], [hgt, 0, 0, 0], [3, 0, 0.1, 0]);
+      const r0 = vtx(e0, yA, 0), r1 = vtx(e1, yA, depth), r2 = vtx(e1, yB, depth), r3 = vtx(e0, yB, 0);
+      const ax = e1[0] - e0[0], az = e1[1] - e0[1];
+      if (az * rx - ax * rz < 0) { lb.tri(r0, r1, r2); lb.tri(r0, r2, r3); } else { lb.tri(r0, r2, r1); lb.tri(r0, r3, r2); }
+    }
+  };
+
   let signPlaced = false;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
     const p = [outer[i * 2], outer[i * 2 + 1]], q = [outer[j * 2], outer[j * 2 + 1]];
-    const dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
+    const { dx, dz, len, isService, recessed: isPublicLong } = edge(i);
     if (len < 0.25) continue;
     const ux = dx / len, uz = dz / len, nx = dz / len, nz = -dx / len, ang = Math.atan2(dz, dx);
 
     // classify facade orientation: NE uphill service side has normal around (+0.55, -0.83)
-    const isService = (nx * 0.55 - nz * 0.83) > 0.65;
     const isGrandSW = (nx * -0.55 + nz * 0.84) > 0.65;
     const isTerraceSE = (nx * 0.88 + nz * 0.47) > 0.65;
-    const isPublicLong = !isService && len >= 6.5;
 
     // solid concrete plinth skirt to ground
     wallQuad(lb, p, q, yBot, pad + 0.14, nx, nz, lTs, [0, pad, 1, 1], [len, pad, 1, 1], [0, 0, 0, seed], [0.5, 0, 0, 0], [3, 0, 0.1, 0]);
@@ -2208,15 +2227,8 @@ function addVistaGrande(bucket, b, s, pad, yBot, seed, mats, signs, doors) {
       // warm cedar wood soffit lining the covered ground veranda
       horizQuad(cb, p, q, iq, ip, y1 - 0.04, -1, 1.8);
       // return cheeks in warm architectural limestone
-      for (const [e0, e1, sg] of [[p, ip, -1], [q, iq, 1]]) {
-        const rx = ux * sg, rz = uz * sg;
-        const r0 = lb.vert(e0[0], yBot, e0[1], rx, 0, rz, 0, 0, [0, pad, 1, H1], [0, 0, 0, seed], [H1, 0, 0, 0], [3, 0, 0.1, 0]);
-        const r1 = lb.vert(e1[0], yBot, e1[1], rx, 0, rz, d1 / lTs, 0, [d1, pad, 1, H1], [0, 0, 0, seed], [H1, 0, 0, 0], [3, 0, 0.1, 0]);
-        const r2 = lb.vert(e1[0], y1, e1[1], rx, 0, rz, d1 / lTs, H1 / lTs, [d1, pad, 1, H1], [0, 0, 0, seed], [H1, 0, 0, 0], [3, 0, 0.1, 0]);
-        const r3 = lb.vert(e0[0], y1, e0[1], rx, 0, rz, 0, H1 / lTs, [0, pad, 1, H1], [0, 0, 0, seed], [H1, 0, 0, 0], [3, 0, 0.1, 0]);
-        const ax = e1[0] - e0[0], az = e1[1] - e0[1];
-        if (az * rx - ax * rz < 0) { lb.tri(r0, r1, r2); lb.tri(r0, r2, r3); } else { lb.tri(r0, r2, r1); lb.tri(r0, r3, r2); }
-      }
+      returnCheek(p, ip, yBot, y1, ux, uz, d1);
+      returnCheek(q, iq, yBot, y1, ux, uz, d1);
       // slender dark-bronze perimeter structural columns + recessed warm soffit lights
       const nCol = Math.max(2, Math.round(len / 5.4) + 1);
       for (let k = 0; k < nCol; k++) {
@@ -2250,6 +2262,9 @@ function addVistaGrande(bucket, b, s, pad, yBot, seed, mats, signs, doors) {
       const u2p = [p[0] - nx * d2, p[1] - nz * d2], u2q = [q[0] - nx * d2, q[1] - nz * d2];
       const sp2 = len / Math.max(2, Math.round(len / 1.6));
       wallQuad(gb, u2p, u2q, y1 + 0.15, y2 + 0.05, nx, nz, gTs, [0, y1, sp2, H2 - H1], [len, y1, sp2, H2 - H1], [1.5, 3.6, 6, seed], [H2 - H1, 0, 0, 0], [0, 0, 0.08, 0]);
+      // matching Level 2 end walls wherever the neighbouring glazing does not close the corner
+      if (!closedCorner(i - 1, i)) returnCheek(p, u2p, y1, y2 + 0.05, ux, uz, d2);
+      if (!closedCorner(i, i + 1)) returnCheek(q, u2q, y1, y2 + 0.05, ux, uz, d2);
       // crisp dark-bronze horizontal sunshade blade at upper transom line
       addBox(fb, (u2p[0] + u2q[0]) / 2 + nx * 0.55, y2 - 1.35, (u2p[1] + u2q[1]) / 2 + nz * 0.55, len - 0.4, 0.09, 1.05, ang, 1);
 
