@@ -331,6 +331,8 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
     const lb = lidar && lidar[b.id];
     const useL = lb && lb.h != null && lb.cov > 0.35 && !s.noLidar;
     if (lb && lb.g != null) pad = lb.g + 0.04;
+    // The footprint median can sit below the uphill entrance on a sloping site.
+    if (s.fixedEntry) pad = hf.surface(...s.fixedEntry.door) + 0.04;
     const aerCls = roofClass(roofs && roofs[b.id]);
     if (useL) {
       // parking structures: the sloped ramps measure as a pitched roof, but the top deck is flat

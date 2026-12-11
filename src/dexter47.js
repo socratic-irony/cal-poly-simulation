@@ -55,6 +55,7 @@ export const dexter47Styles = [
     // three measured bars and give the narrow courts a continuous shade line.
     re: /^Faculty Offices North$/,
     s: {
+      noUnits: true, // The roof fitter classified entire upper-floor bays as rooftop equipment.
       pal: 1, belt: 0, trim: 0, lites: 0, frame: 'dark', floorH: 3.35,
       winSpacing: 2.85, winW: 1.76, winH: 1.55, recess: 0.33,
       bands: [
