@@ -1394,14 +1394,19 @@ function addPacShells(bucket, s, pad, seed, hf) {
   {
     const end = N - 1, start = end - 8;
     const sill = pad + C.E[1] + 0.25, cap = pad + C.E[2] - 0.69;
-    const front = i => C.D[2] + wob(2, i / end) - 4.6 * THREE.MathUtils.smoothstep(i, start, end);
+    const trim = bucket('bronze_dark');
+    // Keep the returning panes clear of the glass behind them, with the
+    // transition hidden inside a deep jamb at the first bay.
+    const front = i => C.D[2] + wob(2, i / end) - 0.14 - 4.46 * THREE.MathUtils.smoothstep(i, start, end);
     const glass = (a, b, offset) => {
       const dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz);
       const nx = -dz / length, nz = dx / length;
       const vertex = (p, y, u) => gb.vert(p[0], y, p[2], nx, 0, nz, u, y - sill,
-        [u, sill, 1.5, cap - sill], [1.35, 1.5, 6, seed], [cap - sill, 0, 0, 0], [0, 0, 0.1, 0]);
+        [u, sill, 1.5, cap - sill], [1.35, cap - sill, 6, seed], [cap - sill, 0, 0, 0]);
       quad(gb, vertex(a, sill, offset), vertex(b, sill, offset + length),
         vertex(b, cap, offset + length), vertex(a, cap, offset), nx, 0, nz);
+      addBox(trim, (a[0] + b[0]) / 2 + nx * 0.035, sill + (cap - sill) * 0.72 - 0.045,
+        (a[2] + b[2]) / 2 + nz * 0.035, length + 0.025, 0.09, 0.10, Math.atan2(dz, dx), 1);
       return offset + length;
     };
     const cover = (a, b, c, d) => {
@@ -1411,16 +1416,28 @@ function addPacShells(bucket, s, pad, seed, hf) {
       const outward = new THREE.Vector3(a[2] - b[2], 0, b[0] - a[0]).normalize();
       addQuad(fb, [a, b, low(b), low(a)], outward.toArray());
     };
-    let offset = arc[start];
+    const lip = i => at(i, front(i) - 1.25, cap);
+    const rear = i => at(i, C.D[2] + wob(2, i / end) + 0.1, cap);
+    let offset = 0;
     for (let i = start; i < end; i++) {
       offset = glass(at(i, front(i), sill), at(i + 1, front(i + 1), sill), offset);
-      const lip = j => at(j, front(j) - 1.25, cap);
-      const rear = j => at(j, C.D[2] + wob(2, j / end) + 0.1, cap);
       cover(lip(i), lip(i + 1), rear(i + 1), rear(i));
     }
-    glass(at(end, front(end), sill), at(end, dm0, sill), offset);
-    addQuad(fb, [at(end, front(end) - 1.25, cap), at(end, dm0, cap),
-      at(end, dm0, cap - 0.18), at(end, front(end) - 1.25, cap - 0.18)], [-mnz, 0, mnx]);
+    // Inset the side pane from the precast gable plane and close the two
+    // exposed ends of the flashing. The corner posts cover the glass joints.
+    const tangent = Math.atan2(mnx, -mnz);
+    const side = (d) => {
+      const [x, y, z] = at(end, d, sill);
+      return [x + mnz * 0.05, y, z - mnx * 0.05];
+    };
+    glass(side(front(end)), side(dm0 + 0.15), offset);
+    for (const [i, sign] of [[start, -1], [end, 1]]) {
+      const [x, , z] = at(i, front(i) + (i === start ? 0.07 : 0), sill);
+      addBox(trim, x, sill, z, 0.16, cap - sill - 0.1, 0.31, tangent, 1);
+      const a = lip(i), b = i === end ? at(end, dm0, cap) : rear(i);
+      addQuad(fb, [a, b, [b[0], cap - 0.18, b[2]], [a[0], cap - 0.18, a[2]]],
+        [-mnz * sign, 0, mnx * sign]);
+    }
   }
   // Fit each curtain wall to its roof profile. Measure the frame spacing
   // along the curved glass, independent of the plaza below.

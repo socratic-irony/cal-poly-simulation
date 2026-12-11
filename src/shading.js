@@ -234,6 +234,24 @@ vec3 roomColor(float cu, float cv, float sp, float fh, float rnd, float rnd2){
   vec3 rd = normalize(vWP - cameraPosition);
   vec3 r = vec3(dot(rd, Tt), rd.y, -dot(rd, Nn));
   r.z = max(r.z, 0.05);
+  #ifdef PAC_GLAZING
+    // The PAC has an open foyer behind the curved glass. Trace to the
+    // ceiling, floor or inner wall without a partition at every mullion.
+    float depth = 7.0;
+    float travel = min(depth / r.z, r.y > 0.0
+      ? (fh - cv) / r.y : -cv / min(-0.0001, r.y));
+    vec3 hit = vec3(vA.x, cv, 0.0) + travel * r;
+    vec3 wood = vec3(0.66, 0.37, 0.17);
+    if (hit.y >= fh - 0.001) {
+      vec2 grid = (fract(hit.xz / 2.8) - 0.5) * 2.8;
+      float bulb = 1.0 - smoothstep(0.055, 0.16, length(grid));
+      return wood + vec3(4.0, 3.1, 1.7) * bulb;
+    }
+    if (hit.y <= 0.001) return vec3(0.44, 0.42, 0.38);
+    float post = 1.0 - smoothstep(0.08, 0.14, abs(mod(hit.x, 6.0) - 3.0));
+    float wash = smoothstep(0.0, fh, hit.y);
+    return mix(wood * (0.23 + wash * 0.65), vec3(0.09), post);
+  #else
   float D = 4.5 + 2.0 * rnd;
   float W = sp, H = fh;
   float tx = r.x > 0.0 ? (W - cu) / r.x : -cu / min(r.x, -1e-4);
@@ -253,6 +271,7 @@ vec3 roomColor(float cu, float cv, float sp, float fh, float rnd, float rnd2){
   } else { c = tint * 0.5; }                                                                                                         // side wall
   c *= 1.0 - 0.45 * smoothstep(0.0, D, h.z);
   return c;
+  #endif
 }
 uniform float uLumAvg;
 // stucco colours, sRGB: 0 whitewash, 1 warm white, 2 cream, 3 butter, 4 tan, 5 sand-pink, 6 rose-taupe (Poly Canyon Village), 7 grey-green board-formed concrete (Sierra Madre / Yosemite towers)
@@ -630,7 +649,11 @@ const FACADE_FRAG_MAIN = /* glsl */ `
     wallCol = mix(wallCol, frameCol, frame);
     wallCol = mix(wallCol, interior, inside);
     gWin = inside; gFrame = frame;
-    gLit = inside * step(0.52, rnd2) * (1.0 - 0.5 * blinds);
+    #ifdef PAC_GLAZING
+      gLit = inside * 0.32;
+    #else
+      gLit = inside * step(0.52, rnd2) * (1.0 - 0.5 * blinds);
+    #endif
   }
   // accent trim: 1 = red horizontal fascia bands (Recreation Center), 2 = Cal Poly green vertical ribs (athletics buildings)
   if (vC.y > 0.5 && yRel > 0.0) {
@@ -718,6 +741,13 @@ totalEmissiveRadiance += gRoom * gWin * mix(0.16, 0.05, uNight);
   land *= 0.6 + 0.8 * vnoise2(vec2(az * 60.0, Rw.y * 40.0));
   vec3 refl = mix(vec3(0.10, 0.10, 0.09), land, smoothstep(-0.04, 0.02, Rw.y));
   refl = mix(refl, skyR, smoothstep(line, line + 0.035, Rw.y));
+  #ifdef PAC_GLAZING
+    // Light paving and the nearby hills reflect in the tinted lobby glass.
+    vec3 plaza = vec3(0.46, 0.42, 0.37);
+    refl = mix(plaza, land, smoothstep(-0.09, 0.01, Rw.y));
+    refl = mix(refl, skyR, smoothstep(line * 0.46, line * 0.46 + 0.035, Rw.y));
+    Fr = max(Fr, 0.24);
+  #endif
   totalEmissiveRadiance += gWin * Fr * refl * vec3(0.84, 0.96, 1.0) * (1.0 - uNight) * 0.9;   // faint blue-green of coated glazing
 }`)
       .replace('#include <normal_fragment_maps>', `

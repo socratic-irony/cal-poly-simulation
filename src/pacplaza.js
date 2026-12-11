@@ -67,7 +67,7 @@ export function buildPacPlaza(hf) {
   const inst = (geo, mat, list, name) => {
     const im = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((o, k) => { dummy.position.set(o.x, o.y, o.z); dummy.rotation.set(0, o.rot || 0, 0); dummy.scale.setScalar(o.s || 1); dummy.updateMatrix(); im.setMatrixAt(k, dummy.matrix); });
-    im.castShadow = true; im.receiveShadow = true; im.name = name; group.add(im);
+    im.castShadow = !mat.transparent; im.receiveShadow = true; im.name = name; group.add(im);
   };
   const at = (u, d, extra = {}) => { const i = idxAt(u), [x, z] = out(i, d); return { x, z, y: hf.surface(x, z), ...extra }; };
 
@@ -96,10 +96,15 @@ export function buildPacPlaza(hf) {
   // Local +Z faces the plaza. Wide outer jambs close the returns to the
   // faceted footprint behind the smoothed glass line.
   const frames = [
-    bb(5.84, 0.14, 1.65, 0, 2.59, 0.36),
-    bb(5.58, 0.12, 0.16, 0, 2.46, 0),
+    bb(5.84, 0.065, 1.65, 0, 2.6275, 0.36),
+    bb(5.58, 0.12, 0.24, 0, 2.46, 0),
     bb(5.6, 0.12, 0.52, 0, -0.035, -0.05),
   ];
+  // Folded fascia with a recessed shadow joint over a paneled soffit.
+  const reveals = [bb(5.8, 0.055, 1.6, 0, 2.5675, 0.36)];
+  for (let i = 0; i < 12; i++) {
+    frames.push(bb(5.84 / 12 - 0.012, 0.035, 1.63, (i - 5.5) * 5.84 / 12, 2.5225, 0.36));
+  }
   for (const side of [-1, 1]) frames.push(bb(0.12, 2.6, 0.65, side * 2.76, 1.22, -0.23));
   const lights = [];
   for (const x of [-1.84, 0, 1.84]) {
@@ -111,13 +116,33 @@ export function buildPacPlaza(hf) {
       for (const y of [0.76, 1.38]) frames.push(bb(0.035, 0.035, 0.12, pull, y, 0.04));
     }
     const lamp = new THREE.CylinderGeometry(0.105, 0.105, 0.025, 16);
-    lamp.translate(x, 2.515, 0.82);
+    lamp.translate(x, 2.496, 0.82);
     lights.push(lamp.toNonIndexed());
   }
   for (const x of [-0.92, 0.92]) frames.push(bb(0.115, 2.42, 0.14, x, 1.2, 0));
-  inst(mergeGeometries(frames), new THREE.MeshStandardMaterial({ color: 0xc2c2b9, roughness: 0.3, metalness: 0.55 }), entrances, 'pac-door-frames');
+  // Weather seals just behind the raised aluminium stiles and kickplates.
+  for (let i = -3; i <= 3; i++) reveals.push(bb(i % 2 ? 0.15 : 0.094, 2.42, 0.05, i * 0.92, 1.2, -0.045));
+  reveals.push(bb(5.52, 0.18, 0.05, 0, 0.11, -0.045), bb(5.52, 0.08, 0.05, 0, 2.39, -0.045));
+  inst(mergeGeometries(reveals), new THREE.MeshStandardMaterial({ color: 0x363633, roughness: 0.52 }), entrances, 'pac-entry-reveals');
+  inst(mergeGeometries(frames), new THREE.MeshStandardMaterial({ color: 0xaba89f, roughness: 0.27, metalness: 0.68 }), entrances, 'pac-door-frames');
   inst(mergeGeometries(lights), new THREE.MeshBasicMaterial({ color: 0xffe5b4 }), entrances, 'pac-entry-lights');
-  inst(bb(5.52, 2.5, 0.065, 0, 1.19, -0.04), new THREE.MeshStandardMaterial({ color: 0x38535f, roughness: 0.1, metalness: 0.38 }), entrances, 'pac-door-glass');
+  // Let the lobby read through the doors. Tint the glass near the head with
+  // warm light from the canopy spots, fading to the cooler plaza at the sill.
+  const pane = new THREE.PlaneGeometry(5.52, 2.42, 36, 8);
+  const colors = [], tint = new THREE.Color(), amber = new THREE.Color(0xffb05c);
+  const uv = pane.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i), v = uv.getY(i);
+    const glow = Math.pow(v, 5) * (0.55 - 0.45 * Math.cos(6 * Math.PI * u));
+    tint.setHex(0x526065).lerp(amber, glow);
+    colors.push(tint.r, tint.g, tint.b);
+  }
+  pane.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  pane.translate(0, 1.21, -0.08);
+  inst(pane, new THREE.MeshStandardMaterial({
+    vertexColors: true, transparent: true, opacity: 0.38, depthWrite: false,
+    roughness: 0.09, metalness: 0.25,
+  }), entrances, 'pac-door-glass');
   const wood = [bb(2.0, 0.06, 0.26, 0, 0.46, -0.15), bb(2.0, 0.06, 0.26, 0, 0.46, 0.15), bb(2.0, 0.06, 0.18, 0, 0.82, -0.28)];
   const conc = [-0.9, 0.9].flatMap(x => [bb(0.14, 0.46, 0.7, x, 0.23, 0), bb(0.1, 0.36, 0.1, x, 0.64, -0.28)]);
   const wg = mergeGeometries(wood), cg = mergeGeometries(conc);
