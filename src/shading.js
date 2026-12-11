@@ -571,11 +571,18 @@ const FACADE_FRAG_MAIN = /* glsl */ `
         glassCol = mix(vec3(0.045, 0.06, 0.07), vec3(0.14, 0.16, 0.17), rnd);
       }
     } else if (kind < 6.5) {                // curtain wall (Recreation Center): near-continuous glass, thin mullions and transoms
-      float lo = fh * 0.14, hi = fh * 0.97;
+      #ifdef PAC_GLAZING
+        float lo = 0.09, hi = fh - 0.07;
+        float transom = fh * 0.72;
+        frameCol = vec3(0.055, 0.065, 0.065);
+      #else
+        float lo = fh * 0.14, hi = fh * 0.97;
+        float transom = fh * 0.55;
+      #endif
       float band = rectM(vec2(0.5, cv), vec2(0.0, lo), vec2(1.0, hi), aa);
       float mull = 1.0 - smoothstep(0.035, 0.035 + aa * 2.0, abs(fract(vA.x / 1.5) - 0.5) * 1.5 - 0.0 + 0.0 - 0.0);
       mull = 1.0 - smoothstep(0.03, 0.03 + aa * 2.0, min(fract(vA.x / 1.5), 1.0 - fract(vA.x / 1.5)) * 1.5);
-      float tran = 1.0 - smoothstep(0.03, 0.03 + aa * 2.0, abs(cv - fh * 0.55));
+      float tran = 1.0 - smoothstep(0.03, 0.03 + aa * 2.0, abs(cv - transom));
       inside = band * (1.0 - clamp(mull + tran, 0.0, 1.0));
       frame = band * clamp(mull + tran, 0.0, 1.0);
       glassCol = mix(vec3(0.05, 0.10, 0.15), vec3(0.20, 0.30, 0.38), smoothstep(lo, hi, cv) * 0.7 + 0.3 * rnd);
@@ -598,7 +605,11 @@ const FACADE_FRAG_MAIN = /* glsl */ `
     float dcut = (fi < 0.5 && vC.w > 0.0 && abs(vA.x - vC.z) < vC.w + 0.8) ? 0.0 : 1.0;
     inside *= dcut; frame *= dcut; sillM *= dcut; reveal *= dcut; trimM *= dcut;
     // blinds / interior variety
-    float blinds = step(0.74, rnd) * 0.9;
+    #ifdef PAC_GLAZING
+      float blinds = 0.0;
+    #else
+      float blinds = step(0.74, rnd) * 0.9;
+    #endif
     float bl = blinds * smoothstep(0.0, 1.0, 1.0 - topD * 0.5);
     vec3 interior = mix(glassCol, vec3(0.38, 0.36, 0.31) * (0.6 + 0.5 * rnd2), bl);
     float recessShadow = 1.0 - 0.55 * (1.0 - smoothstep(0.0, 0.22, topD)) - 0.25 * (1.0 - smoothstep(0.0, 0.12, edgeD));

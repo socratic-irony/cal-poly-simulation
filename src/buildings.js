@@ -66,7 +66,8 @@ export function createMaterials(manifest, anisotropy = 8) {
   proc('brick_terracotta', 'brick', { brick: ['#b9714a', '#a8643f', '#c78258'] });   // Baker Center rainscreen
   proc('metal_silver', 'metal', { metal: '#aeb3b6' });
   proc('metal_silver_glass', 'metal', { metal: '#aeb3b6', glassReflect: 0.38 });
-  proc('pac_glass', 'metal', { metal: '#a9b7b8', glassReflect: 0.7 });
+  proc('pac_glass', 'metal', { metal: '#697574', glassReflect: 0.66 });
+  mats.pac_glass.defines.PAC_GLAZING = 1;
   proc('dark_glass', 'metal', { metal: '#33383d', glassReflect: 0.8 });   // smoked curtain wall (Grant M. Brown Engineering)
   proc('metal_dark', 'metal', { metal: '#4c4f52' });
   proc('metal_bronze', 'metal', { metal: '#6d6459' });
@@ -83,7 +84,7 @@ export function createMaterials(manifest, anisotropy = 8) {
     };
     mk('terracotta_panel', '#b26a47', { reflect: 0.30 });
     mk('bronze_panel', '#887d6f');
-    mk('pac_panel', '#b5a78e');
+    mk('pac_panel', '#c7bda4');
     mk('ochre_panel', '#c79f55');     // Bonderson / Engineering IV gold slate-look panels
     mk('vg_limestone', '#d4c9b6', { reflect: 0.28 });   // Vista Grande warm buff architectural concrete/limestone
     mk('admin_panel', '#a6a9a5');                       // Administration (Building 1) grey cladding panels
@@ -424,7 +425,7 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
       const { sign, door } = s.fixedEntry;
       signs.push({ ...sign, y: pad + sign.y });
       doors.push(door);
-    } else if (['academic', 'dorm', 'retail', 'church'].includes(s.kind) && b.a > 180 && !lift) {
+    } else if (!s.pac && ['academic', 'dorm', 'retail', 'church'].includes(s.kind) && b.a > 180 && !lift) {
       let bestD = 30;
       for (let i = 0; i < n; i++) {
         const px = P[i * 2], pz = P[i * 2 + 1], qx = P[((i + 1) % n) * 2], qz = P[((i + 1) % n) * 2 + 1];
@@ -758,7 +759,7 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
           addBox(bucket(key), ux0, pad + ub - 0.05, uz0, Math.max(0.6, uw - 0.15), Math.max(0.4, uh), Math.max(0.6, ud - 0.15), ua, big ? 1.8 : 1.1,
             big ? [[0, pad + ub, 1, 3.4], [0, 0, 0, seed], [uh + ub, 0, 0, 0], [0, 0, 0.1, 0]] : undefined);
         }
-      } else if (s.kind !== 'house' && b.a > 350 && !useL) {
+      } else if (!s.pac && s.kind !== 'house' && b.a > 350 && !useL) {
         const mb = bucket('metal_silver');
         const count = Math.min(6, Math.floor(b.a / 700) + 1);
         let tries = 0, placed = 0;
@@ -780,7 +781,7 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
       else for (const r of b.rects) addPitchedRoof(rb, wb, r, wallTop, s, o, ts, wallKey, bucket('trim'));
     }
 
-    if (flat && s.pac) addPacShells(bucket, s, pad, seed);
+    if (flat && s.pac) addPacShells(bucket, s, pad, seed, hf);
     // ---- bespoke swept airfoil roof (PAC): a large wing over the glass base
     if (flat && s.airfoil) addAirfoilRoof(bucket('roof_metal_silver'), bucket('fascia_red'), bucket('metal_silver'), P, wallTop + (s.parapet || 0) + (s.airfoil.lift || 0), s.airfoil);
 
@@ -1242,8 +1243,8 @@ function addCap(rb, a, b, wHalf, slope) {
 
 // ---------------------------------------------------------------------------------------------
 // Christopher Cohan Performing Arts Center: three stepped, curved silver standing-seam shells that
-// wrap the SE (plaza) front, each with a red lip over a glass band, climbing to the tall main hall
-// shell; beige panel end walls (the arched gables seen from the east) and a back wall.
+// wrap the SE plaza. Red edges cap the lower two tiers and the arched hall
+// has a rolled silver edge above the clerestory.
 const PAC = {
   // front edge of the footprint, SW -> NE (world x,z). Inward normal points NW, into the building.
   F: [[368.1, 182.7], [374.7, 179], [380.2, 176.1], [386.7, 174.6], [393.1, 174], [398.1, 170.9], [402, 165.1], [406.5, 157.2], [410, 151.3], [416.6, 139.6]],
@@ -1272,13 +1273,22 @@ export function pacCurve() {
   }
   return { pts, nrm, arc, N };
 }
-function addPacShells(bucket, s, pad, seed) {
+function addPacShells(bucket, s, pad, seed, hf) {
   const C = PAC, rb = bucket('roof_pac'), ub = bucket('metal_silver'), fb = bucket('fascia_red'), gb = bucket(s.wall), pb = bucket('pac_panel');
   const { pts, nrm, arc, N } = pacCurve();
-  let mnx = 0, mnz = 0; for (const q of nrm) { mnx += q[0]; mnz += q[1]; } { const l = Math.hypot(mnx, mnz) || 1; mnx /= l; mnz /= l; }
+  // The tight lobby bend has a smaller radius than the roof depth. Sweeping
+  // every point down its own normal would fold the pans over each other.
+  // Run parallel to the hall axis and ease the bend into a straight crest.
+  const dx = pts[N - 1][0] - pts[0][0], dz = pts[N - 1][1] - pts[0][1];
+  const width = Math.hypot(dx, dz), mnx = dz / width, mnz = -dx / width;
+  const setback = pts.map(([x, z]) => (pts[0][0] - x) * mnx + (pts[0][1] - z) * mnz);
   const at = (i, d, y) => {
-    const w = d <= 8 ? 0 : d >= 40 ? 1 : (() => { const t = (d - 8) / 32; return t * t * (3 - 2 * t); })();
-    return [pts[i][0] + (nrm[i][0] * (1 - w) + mnx * w) * d, y, pts[i][1] + (nrm[i][1] * (1 - w) + mnz * w) * d];
+    const t = THREE.MathUtils.smoothstep(d, 0, C.crestD);
+    const along = d + setback[i] * t;
+    // The projecting entrance canopy wraps more tightly around the glass.
+    const rim = Math.min(0, d) * 0.75;
+    return [pts[i][0] + mnx * along + (nrm[i][0] - mnx) * rim, y,
+            pts[i][1] + mnz * along + (nrm[i][1] - mnz) * rim];
   };
   // emit a quad v0..v3 with winding chosen so the face normal points along (nx,ny,nz)
   const quad = (bk, v0, v1, v2, v3, nx, ny, nz) => {
@@ -1288,9 +1298,12 @@ function addPacShells(bucket, s, pad, seed) {
     if (cx * nx + cy * ny + cz * nz >= 0) { bk.tri(v0, v1, v2); bk.tri(v0, v2, v3); } else { bk.tri(v0, v2, v1); bk.tri(v0, v3, v2); }
   };
   // lofted surface over (u index i, depth samples) with smooth normals; flip = underside
-  const loft = (bk, depths, yf, thick = 0, flip = false, uvScale = 1, sh = null, ytaper = null) => {
-    const M = depths.length, g = [];
-    for (let i = 0; i < N; i++) { const row = []; for (let j = 0; j < M; j++) { const u = i / (N - 1), t = j / (M - 1); const y0 = yf(depths[j]); row.push(at(i, depths[j] + (sh ? sh(u, t) : 0), (ytaper ? ytaper(u, y0, depths[j]) : y0) - (typeof thick === 'function' ? thick(depths[j]) : thick))); } g.push(row); }
+  const loft = (depths, height, sweep, thickness = null) => {
+    const M = depths.length, flip = thickness !== null;
+    const g = pts.map((_, i) => depths.map((d, j) => {
+      const along = d + sweep(i / (N - 1), j / (M - 1));
+      return at(i, along, height(d) - (flip ? thickness(d) : 0));
+    }));
     const id = [];
     for (let i = 0; i < N; i++) {
       id.push([]);
@@ -1300,102 +1313,143 @@ function addPacShells(bucket, s, pad, seed) {
         let nx = dv[1] * du[2] - dv[2] * du[1], ny = dv[2] * du[0] - dv[0] * du[2], nz = dv[0] * du[1] - dv[1] * du[0];
         if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
         const nl = Math.hypot(nx, ny, nz) || 1, k = flip ? -1 : 1;
-        id[i].push(bk.vert(g[i][j][0], g[i][j][1], g[i][j][2], k * nx / nl, k * ny / nl, k * nz / nl, arc[i] * uvScale, depths[j] * uvScale));
+        id[i].push(rb.vert(g[i][j][0], g[i][j][1], g[i][j][2], k * nx / nl, k * ny / nl, k * nz / nl, arc[i], depths[j]));
       }
     }
     for (let i = 0; i < N - 1; i++) for (let j = 0; j < M - 1; j++) {
       const a = id[i][j], b = id[i + 1][j], c = id[i + 1][j + 1], d = id[i][j + 1];
-      if (flip) { bk.tri(a, c, b); bk.tri(a, d, c); } else { bk.tri(a, b, c); bk.tri(a, c, d); }
+      if (flip) { rb.tri(a, c, b); rb.tri(a, d, c); } else { rb.tri(a, b, c); rb.tri(a, c, d); }
     }
   };
   const lin = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => a + ((b - a) * k) / n);
-  // S-curve wobble of the upper tiers in plan (zero at the gable ends), and the main shell's tapered ends
+  // S-curve of the upper tiers in plan, zero at the gable ends.
   const wob = (k, u) => [0, 1.9, 3.0][k] * Math.pow(Math.sin(Math.PI * u), 0.6) * Math.sin(2 * Math.PI * (1.05 * u) + 1.4 * k);
-  const taper = (u) => { const e = Math.min(u, 1 - u) / 0.22; const t = Math.min(1, e); return 0.45 + 0.55 * t * t * (3 - 2 * t); };
   // tier roofs -----------------------------------------------------------------------------
   const rises = [C.E[1] - C.glassH - C.E[0], C.E[2] - C.glassH - C.E[1]];
   const secs = [];
   for (let k = 0; k < 2; k++) secs.push({ k, d0: C.D[k] - C.OV[k], d1: C.D[k + 1] + 0.6, y0: pad + C.E[k], y1: pad + C.E[k] + rises[k], shape: (t) => Math.pow(t, 1.4) });
   // main shell: rises steeply behind the last glass line to the crest, then falls to the back wall
   const dm0 = C.D[2] - C.OV[2], y2 = pad + C.E[2], yc = pad + C.crest, yb = pad + C.backY;
+  // Both gables share the full arch profile seen in CalPoly02–04. The long
+  // front pitch rolls into a level tangent where it meets the rear curve.
   const mainY = (d) => {
-    if (d <= C.crestD) { const t = Math.max(0, (d - dm0) / (C.crestD - dm0)); return y2 + (yc - y2) * (1 - Math.cos(Math.PI * 0.5 * Math.pow(t, 0.9))); }
-    const t = Math.min(1, (d - C.crestD) / (C.backD - C.crestD)); return yc - (yc - yb) * (1 - Math.cos(Math.PI * 0.5 * t)) ;
+    if (d < C.crestD) {
+      const t = (C.crestD - d) / (C.crestD - dm0);
+      return yc - (yc - y2) * t * t * (1.6 - 0.6 * t);
+    }
+    const t = (d - C.crestD) / (C.backD - C.crestD);
+    return yc - (yc - yb) * t * t;
   };
   const surfY = [];
   for (const sc of secs) {
     const f = (d) => sc.y0 + (sc.y1 - sc.y0) * sc.shape(Math.min(1, Math.max(0, (d - sc.d0) / (sc.d1 - sc.d0))));
     const ds = lin(sc.d0, sc.d1, 8);
     const shf = (u, t) => wob(sc.k, u) * (1 - t) + wob(sc.k + 1, u) * t;
-    const nose = (d) => { const t = Math.min(1, Math.max(0, (d - sc.d0) / 3.6)); return 0.5 + 0.95 * (1 - t * t * (3 - 2 * t)); };
-    loft(rb, ds, f, 0, false, 1, shf); loft(ub, ds, f, nose, true, 1, shf);
+    const thickness = d => 0.19 + 0.19 * THREE.MathUtils.smoothstep(d, sc.d0, C.D[sc.k]);
+    loft(ds, f, shf);
+    loft(ds, f, shf, thickness);
     surfY.push({ d0: sc.d0, d1: sc.d1, f });
   }
   {
-    const ds = lin(dm0, C.backD, 30);
-    const shm = (u, t) => wob(2, u) * Math.max(0, 1 - t * 3);
-    const tp = (u, y) => y2 + (y - y2) * taper(u);   // shell height tapers toward the gable ends
-    const noseM = (d) => { const t = Math.min(1, Math.max(0, (d - dm0) / 3.6)); return 0.55 + 0.95 * (1 - t * t * (3 - 2 * t)); };
-    loft(rb, ds, mainY, 0, false, 1, shm, tp); loft(ub, ds, mainY, noseM, true, 1, shm, tp); surfY.push({ d0: dm0, d1: C.backD, f: (d) => y2 + (mainY(d) - y2) * taper(0) });
+    const ds = lin(dm0, C.backD, 48);
+    const sweep = (u, t) => wob(2, u) * (1 - THREE.MathUtils.smoothstep(t, 0, 0.44));
+    loft(ds, mainY, sweep);
+    loft(ds, mainY, sweep, () => 0.72);
+    surfY.push({ d0: dm0, d1: C.backD, f: mainY });
   }
   const topAt = (d) => { let y = -1; for (const sc of surfY) if (d >= sc.d0 && d <= sc.d1) y = Math.max(y, sc.f(d)); return y; };
-  // red lips on the three front edges
-  const lipDepth = [C.D[0] - C.OV[0], C.D[1] - C.OV[1], C.D[2] - C.OV[2]];
+  // Rolled metal edges connect the top skin directly to its panelled soffit.
+  // The lower canopies have slim red flashings, the hall a larger silver roll.
   for (let k = 0; k < 3; k++) {
-    const d = lipDepth[k], yTop = pad + C.E[k];
-    for (let i = 0; i < N - 1; i++) {
-      const w0 = wob(k, i / (N - 1)), w1 = wob(k, (i + 1) / (N - 1));
-      const a = at(i, d + w0, yTop + 0.04), b = at(i + 1, d + w1, yTop + 0.04), a2 = at(i, d + w0, yTop - 0.3), b2 = at(i + 1, d + w1, yTop - 0.3);
-      const nx = -(nrm[i][0] + nrm[i + 1][0]) / 2, nz = -(nrm[i][1] + nrm[i + 1][1]) / 2, nl = Math.hypot(nx, nz) || 1;
-      const l = arc[i + 1] - arc[i];
-      const v0 = fb.vert(a2[0], a2[1], a2[2], nx / nl, 0, nz / nl, 0, 0), v1 = fb.vert(b2[0], b2[1], b2[2], nx / nl, 0, nz / nl, l, 0);
-      const v2 = fb.vert(b[0], b[1], b[2], nx / nl, 0, nz / nl, l, 1), v3 = fb.vert(a[0], a[1], a[2], nx / nl, 0, nz / nl, 0, 1);
-      quad(fb, v0, v1, v2, v3, nx / nl, 0, nz / nl);
-    }
-  }
-  // thick silver nose under each red lip (the roofs read as wings, not sheets)
-  for (let k = 0; k < 3; k++) {
-    const d = lipDepth[k], yTop = pad + C.E[k];
-    for (let i = 0; i < N - 1; i++) {
-      const w0 = wob(k, i / (N - 1)), w1 = wob(k, (i + 1) / (N - 1));
-      const a = at(i, d + w0, yTop - 0.28), b = at(i + 1, d + w1, yTop - 0.28), a2 = at(i, d + w0 + 0.25, yTop - 1.46), b2 = at(i + 1, d + w1 + 0.25, yTop - 1.46);
-      const nx = -(nrm[i][0] + nrm[i + 1][0]) / 2, nz = -(nrm[i][1] + nrm[i + 1][1]) / 2, nl = Math.hypot(nx, nz) || 1;
-      const l = arc[i + 1] - arc[i];
-      const v0 = ub.vert(a2[0], a2[1], a2[2], nx / nl, -0.2, nz / nl, arc[i], 0), v1 = ub.vert(b2[0], b2[1], b2[2], nx / nl, -0.2, nz / nl, arc[i] + l, 0);
-      const v2 = ub.vert(b[0], b[1], b[2], nx / nl, 0, nz / nl, arc[i] + l, 1.2), v3 = ub.vert(a[0], a[1], a[2], nx / nl, 0, nz / nl, arc[i], 1.2);
-      quad(ub, v0, v1, v2, v3, nx / nl, 0, nz / nl);
-    }
-  }
-  // white round columns under the first overhang, every ~6.5 m
-  {
-    const cb = bucket('coping'); let next = 3;
+    const radius = k === 2 ? 0.36 : 0.095;
+    const edge = k === 2 ? rb : fb;
+    const steps = k === 2 ? 8 : 4;
+    let previous;
     for (let i = 0; i < N; i++) {
-      if (arc[i] < next) continue; next = arc[i] + 6.5;
-      const p = at(i, -(C.OV[0] - 1.3), 0);
-      addColumn(cb, p[0], pad - 0.3, p[2], 0.32, C.E[0] - 1.0, 14);
+      const d = C.D[k] - C.OV[k] + wob(k, i / (N - 1));
+      const center = at(i, d, pad + C.E[k] - radius);
+      const row = [];
+      for (let j = 0; j <= steps; j++) {
+        const angle = Math.PI * j / steps;
+        const nx = -nrm[i][0] * Math.sin(angle), ny = Math.cos(angle), nz = -nrm[i][1] * Math.sin(angle);
+        row.push(edge.vert(center[0] + radius * nx, center[1] + radius * ny, center[2] + radius * nz,
+          nx, ny, nz, arc[i], radius * angle));
+        if (i && j) {
+          edge.tri(previous[j - 1], row[j], row[j - 1]);
+          edge.tri(previous[j - 1], previous[j], row[j]);
+        }
+      }
+      previous = row;
     }
   }
-  // Red-capped silver stair tower at the north-east end of the middle roof.
-  {
-    const iT = N - 4, tx = pts[iT + 1][0] - pts[iT - 1][0], tz = pts[iT + 1][1] - pts[iT - 1][1], angT = Math.atan2(tz, tx);
-    const cT = at(iT, C.D[1] + 4, 0);
-    addLandmarkBox(bucket, { c: [cT[0], cT[2]], w: 8, d: 7, h: C.E[1] + 3.4, ang: angT, mat: 'metal_silver', win: 'none', copingMat: 'fascia_red', roofMat: 'roof_metal_red' }, pad, seed);
+  // Keep the supports beside the doors, following the falling plaza grade.
+  const columns = bucket('coping');
+  for (const i of [3, 7, 11, 15, 19, 23, 27, 31, 35]) {
+    const [x, , z] = at(i, -0.7, 0);
+    const foot = hf.surface(x, z) - 0.1;
+    addColumn(columns, x, foot, z, 0.17, pad + C.E[0] - 0.16 - foot, 16);
   }
-  // glass bands for tiers 1 and 2 (tier 0's glass is the footprint wall) ---------------------
-  const fh = s.floorH || 4.4, B = [1.35, C.glassH / 3, 6, seed], D4 = [0, 0, 0.10, 0];
+  // The NE end of the clerestory sweeps forward under a red flashing,
+  // returning to the gable just below the silver roll (CalPoly02).
+  {
+    const end = N - 1, start = end - 8;
+    const sill = pad + C.E[1] + 0.25, cap = pad + C.E[2] - 0.69;
+    const front = i => C.D[2] + wob(2, i / end) - 4.6 * THREE.MathUtils.smoothstep(i, start, end);
+    const glass = (a, b, offset) => {
+      const dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz);
+      const nx = -dz / length, nz = dx / length;
+      const vertex = (p, y, u) => gb.vert(p[0], y, p[2], nx, 0, nz, u, y - sill,
+        [u, sill, 1.5, cap - sill], [1.35, 1.5, 6, seed], [cap - sill, 0, 0, 0], [0, 0, 0.1, 0]);
+      quad(gb, vertex(a, sill, offset), vertex(b, sill, offset + length),
+        vertex(b, cap, offset + length), vertex(a, cap, offset), nx, 0, nz);
+      return offset + length;
+    };
+    const cover = (a, b, c, d) => {
+      const low = ([x, y, z]) => [x, y - 0.18, z];
+      addQuad(rb, [a, b, c, d], [0, 1, 0]);
+      addQuad(rb, [a, b, c, d].map(low), [0, -1, 0]);
+      const outward = new THREE.Vector3(a[2] - b[2], 0, b[0] - a[0]).normalize();
+      addQuad(fb, [a, b, low(b), low(a)], outward.toArray());
+    };
+    let offset = arc[start];
+    for (let i = start; i < end; i++) {
+      offset = glass(at(i, front(i), sill), at(i + 1, front(i + 1), sill), offset);
+      const lip = j => at(j, front(j) - 1.25, cap);
+      const rear = j => at(j, C.D[2] + wob(2, j / end) + 0.1, cap);
+      cover(lip(i), lip(i + 1), rear(i + 1), rear(i));
+    }
+    glass(at(end, front(end), sill), at(end, dm0, sill), offset);
+    addQuad(fb, [at(end, front(end) - 1.25, cap), at(end, dm0, cap),
+      at(end, dm0, cap - 0.18), at(end, front(end) - 1.25, cap - 0.18)], [-mnz, 0, mnx]);
+  }
+  // Fit each curtain wall to its roof profile. Measure the frame spacing
+  // along the curved glass, independent of the plaza below.
+  const frames = bucket('bronze_dark');
   for (let k = 1; k < 3; k++) {
-    const d = C.D[k], yA = (surfY[k - 1].f(d)) - 0.05, yB = pad + C.E[k] - 0.5, Cc = [yB - yA, 0, 0, 0];
+    const d = C.D[k];
+    const sill = surfY[k - 1].f(d) - 0.08;
+    const head = k === 2 ? mainY(d) - 0.38 : pad + C.E[k] - 0.10;
+    const height = head - sill;
+    const line = pts.map((_, i) => at(i, d + wob(k, i / (N - 1)), sill));
+    let run = 0;
     for (let i = 0; i < N - 1; i++) {
-      const w0 = wob(k, i / (N - 1)), w1 = wob(k, (i + 1) / (N - 1));
-      const a = at(i, d + w0, yA), b = at(i + 1, d + w1, yA), a2 = at(i, d + w0, yB), b2 = at(i + 1, d + w1, yB);
-      const nx = -(nrm[i][0] + nrm[i + 1][0]) / 2, nz = -(nrm[i][1] + nrm[i + 1][1]) / 2, nl = Math.hypot(nx, nz) || 1;
-      const at0 = [arc[i], yA, 3.2, fh], at1 = [arc[i + 1], yA, 3.2, fh];
-      const v0 = gb.vert(a[0], a[1], a[2], nx / nl, 0, nz / nl, arc[i] / 2, 0, at0, B, Cc, D4), v1 = gb.vert(b[0], b[1], b[2], nx / nl, 0, nz / nl, arc[i + 1] / 2, 0, at1, B, Cc, D4);
-      const v2 = gb.vert(b2[0], b2[1], b2[2], nx / nl, 0, nz / nl, arc[i + 1] / 2, 2, at1, B, Cc, D4), v3 = gb.vert(a2[0], a2[1], a2[2], nx / nl, 0, nz / nl, arc[i] / 2, 2, at0, B, Cc, D4);
-      quad(gb, v0, v1, v2, v3, nx / nl, 0, nz / nl);
+      const [x, , z] = line[i], [x1, , z1] = line[i + 1];
+      const dx = x1 - x, dz = z1 - z, len = Math.hypot(dx, dz);
+      const nx = -dz / len, nz = dx / len;
+      const glass = (px, pz, y, u) => gb.vert(px, y, pz, nx, 0, nz, u, y - sill,
+        [u, sill, 1.5, height], [1.35, height, 6, seed], [height, 0, 0, 0]);
+      quad(gb, glass(x, z, sill, run), glass(x1, z1, sill, run + len),
+        glass(x1, z1, head, run + len), glass(x, z, head, run), nx, 0, nz);
+      // Projecting transom below the narrow upper panes (CalPoly04).
+      addBox(frames, (x + x1) / 2 + nx * 0.035, sill + height * 0.72 - 0.045,
+        (z + z1) / 2 + nz * 0.035, len + 0.025, 0.09, 0.10, Math.atan2(dz, dx), 1);
+      run += len;
     }
   }
   // end walls (east + west gables) with a silver arch frame, and the back wall -----------------
+  // Large precast panels with aligned joints on the hall gables.
+  const panel = (point, nx, nz, u) => pb.vert(...point, nx, 0, nz, u, point[1] - pad,
+    [u, pad, 1, 1], [0, 0, 0, seed], [C.crest, 0, 0, 0], [4, 0, 0, 0]);
   for (const [ie, sg] of [[0, -1], [N - 1, 1]]) {
     const tx = (pts[Math.min(N - 1, ie + 1)][0] - pts[Math.max(0, ie - 1)][0]), tz = (pts[Math.min(N - 1, ie + 1)][1] - pts[Math.max(0, ie - 1)][1]), tl = Math.hypot(tx, tz) || 1;
     const ox = sg * tx / tl, oz = sg * tz / tl;
@@ -1404,9 +1458,8 @@ function addPacShells(bucket, s, pad, seed) {
       const d0 = ds[j], d1 = ds[j + 1], t0 = topAt(d0), t1 = topAt(d1);
       if (t0 < 0 || t1 < 0) continue;
       const p0 = at(ie, d0, pad - 7), p1 = at(ie, d1, pad - 7), q0 = at(ie, d0, t0 - 0.5), q1 = at(ie, d1, t1 - 0.5);
-      const v0 = pb.vert(p0[0], p0[1], p0[2], ox, 0, oz, d0 / 2, 0), v1 = pb.vert(p1[0], p1[1], p1[2], ox, 0, oz, d1 / 2, 0);
-      const v2 = pb.vert(q1[0], q1[1], q1[2], ox, 0, oz, d1 / 2, (q1[1] - p1[1]) / 2), v3 = pb.vert(q0[0], q0[1], q0[2], ox, 0, oz, d0 / 2, (q0[1] - p0[1]) / 2);
-      quad(pb, v0, v1, v2, v3, ox, 0, oz);
+      quad(pb, panel(p0, ox, oz, d0), panel(p1, ox, oz, d1),
+        panel(q1, ox, oz, d1), panel(q0, ox, oz, d0), ox, 0, oz);
       // silver frame along the arch edge
       const a = at(ie, d0, t0 + 0.05), b = at(ie, d1, t1 + 0.05), a2 = at(ie, d0, t0 - 0.9), b2 = at(ie, d1, t1 - 0.9);
       const s0 = ub.vert(a2[0] + ox * 0.12, a2[1], a2[2] + oz * 0.12, ox, 0, oz, 0, 0), s1 = ub.vert(b2[0] + ox * 0.12, b2[1], b2[2] + oz * 0.12, ox, 0, oz, 1, 0);
@@ -1416,13 +1469,10 @@ function addPacShells(bucket, s, pad, seed) {
   }
   // back wall
   for (let i = 0; i < N - 1; i++) {
-    const a = at(i, C.backD, pad - 7), b = at(i + 1, C.backD, pad - 7), a2 = at(i, C.backD, mainY(C.backD) - 0.5), b2 = at(i + 1, C.backD, mainY(C.backD) - 0.5);
-    const nx = -nrm[i][0], nz = -nrm[i][1];
-    // back wall faces away from the plaza (toward -inward normal's opposite = +inward)
-    const bx = -nx, bz = -nz;
-    const v0 = pb.vert(a[0], a[1], a[2], bx, 0, bz, arc[i] / 2, 0), v1 = pb.vert(b[0], b[1], b[2], bx, 0, bz, arc[i + 1] / 2, 0);
-    const v2 = pb.vert(b2[0], b2[1], b2[2], bx, 0, bz, arc[i + 1] / 2, 8), v3 = pb.vert(a2[0], a2[1], a2[2], bx, 0, bz, arc[i] / 2, 8);
-    quad(pb, v0, v1, v2, v3, bx, 0, bz);
+    const a = at(i, C.backD, pad - 7), b = at(i + 1, C.backD, pad - 7), a2 = at(i, C.backD, mainY(C.backD)), b2 = at(i + 1, C.backD, mainY(C.backD));
+    const u = width * i / (N - 1), next = width * (i + 1) / (N - 1);
+    quad(pb, panel(a, mnx, mnz, u), panel(b, mnx, mnz, next),
+      panel(b2, mnx, mnz, next), panel(a2, mnx, mnz, u), mnx, 0, mnz);
   }
 }
 
