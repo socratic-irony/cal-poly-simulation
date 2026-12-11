@@ -418,7 +418,11 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
 
     // ---- entrance: the long edge closest to a walkway or street
     let doorEdge = -1, doorU = 0;
-    if (['academic', 'dorm', 'retail', 'church'].includes(s.kind) && b.a > 180 && !lift) {
+    if (s.fixedEntry) {
+      const { sign, door } = s.fixedEntry;
+      signs.push({ ...sign, y: pad + sign.y });
+      doors.push(door);
+    } else if (['academic', 'dorm', 'retail', 'church'].includes(s.kind) && b.a > 180 && !lift) {
       let bestD = 30;
       for (let i = 0; i < n; i++) {
         const px = P[i * 2], pz = P[i * 2 + 1], qx = P[((i + 1) % n) * 2], qz = P[((i + 1) % n) * 2 + 1];
@@ -457,7 +461,7 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
       const acc = s.accent === 'red' ? 1 : s.accent === 'green' ? 2 : 0;
       const A = [0, pad, sp, s.floorH], B = [s.winW, s.winH, ek, seed], C = [s.h, acc, hasDoor ? doorU : 0, hasDoor ? 1.15 : 0], D = [bandFlag(s), (s.trim ? 1 : 0) + (s.lites ? 2 : 0), s.recess ?? 0.18, (s.pal || 0) / 7];
       const ux = dx / len, uz = dz / len, ang = Math.atan2(dz, dx);
-      if (hasDoor && b.n && !(b._part > 0) && ['academic', 'dorm', 'church', 'retail'].includes(s.kind)) {
+      if (hasDoor && !s.entryCanopy && b.n && !(b._part > 0) && ['academic', 'dorm', 'church', 'retail'].includes(s.kind)) {
         const big = b.a > 650 || s.floors >= 3;
         signs.push({ x: p[0] + ux * doorU, z: p[1] + uz * doorU, ux, uz, nx, nz, y: pad + (big ? 3.32 : 3.65), out: big ? 0.45 : 0.03, name: b.n });
       }
@@ -471,7 +475,13 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
         const mx = p[0] + ux * doorU + nx * (cd * 0.5), mz = p[1] + uz * doorU + nz * (cd * 0.5);
         addBox(bucket('bronze_dark'), mx, cy + 0.08, mz, cw, 0.24, cd, ang, 1);
         addBox(bucket('cedar_soffit'), mx, cy, mz, cw - 0.16, 0.09, cd - 0.16, ang, 1.8);
-        // slim steel tie rods / corner posts + concrete landing
+        // Mount the hall name on a pale fascia clear of the canopy and the first row of windows.
+        const frontX = mx + nx * cd / 2, frontZ = mz + nz * cd / 2;
+        addBox(bucket('vg_limestone'), frontX, cy - 0.10, frontZ, cw - 0.14, 0.48, 0.10, ang, 1.6);
+        if (b.n && !(b._part > 0)) {
+          signs.push({ x: frontX, z: frontZ, ux, uz, nx, nz, y: cy - 0.055, out: 0.05, scale: 0.7, name: b.n });
+        }
+        // slim steel corner posts + concrete landing
         for (const sg of [-1, 1]) {
           const px0 = p[0] + ux * (doorU + sg * (cw * 0.45)) + nx * (cd - 0.18);
           const pz0 = p[1] + uz * (doorU + sg * (cw * 0.45)) + nz * (cd - 0.18);
@@ -582,7 +592,7 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
       const baseBk = s.baseWall && !onV ? bucket(s.baseWall) : wE;
       const baseTs = s.baseWall && !onV ? (mats[s.baseWall]?.userData.size || 1) : tE;
       const strips = ySplit
-        ? [[wallFrom, ySplit, [D[0], D[1], D[2], s.basePal != null ? s.basePal / 7 : D[3]], baseBk, baseTs], [ySplit, yTop, D, wE, tE]]
+        ? [[wallFrom, ySplit, [s.baseStone ? 2 : D[0], D[1], D[2], s.basePal != null ? s.basePal / 7 : D[3]], baseBk, baseTs], [ySplit, yTop, D, wE, tE]]
         : [[wallFrom, yTop, D, wE, tE]];
       for (const [ya, yb, Dk, bkt, bts] of strips) {
         const v0 = bkt.vert(p[0], ya, p[1], nS[0], 0, nS[1], 0, ya / bts, [0, pad, sp, s.floorH], BE, CE, Dk);
@@ -599,10 +609,17 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
       if (s.eyebrows && len >= 6.5 && !isCut(i) && (nx * 0.35 + nz * 0.94 > -0.25)) {
         const eb = bucket(s.eyebrowMat || 'bronze_dark');
         const out = s.eyebrowOut || 0.44;
+        // Match the shader's punched openings. Leave daylight between adjacent room shades.
+        const shadeW = Math.min(sp - 0.18, s.winW + 0.42);
+        const head = (s.floorH - s.winH) * 0.42 + s.winH;
         for (let fl = 1; fl < s.floors; fl++) {
-          const yEy = pad + fl * s.floorH + s.floorH * 0.80;
+          const yEy = pad + fl * s.floorH + head + 0.10;
           if (yEy > yTop - 0.5) continue;
-          addBox(eb, (p[0] + q[0]) / 2 + nx * (out * 0.5 - 0.02), yEy, (p[1] + q[1]) / 2 + nz * (out * 0.5 - 0.02), len - 0.6, 0.08, out, ang, 1);
+          for (let bay = 0; bay < cols; bay++) {
+            const u = (bay + 0.5) * sp;
+            const x = p[0] + ux * u, z = p[1] + uz * u;
+            addBox(eb, x + nx * (out / 2 - 0.02), yEy, z + nz * (out / 2 - 0.02), shadeW, 0.08, out, ang, 1);
+          }
         }
       }
       // warm cedar vertical louver accent screens on select modern bays (Welcome Center, Scout Coffee)
@@ -674,7 +691,7 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
       const [nx, nz] = ck.n, ux = -nz, uz = nx, R = ck.r, [x, z] = ck.c;
       addQuad(bucket('clock'), [[x - ux * R, pad + ck.y - R, z - uz * R], [x + ux * R, pad + ck.y - R, z + uz * R], [x + ux * R, pad + ck.y + R, z + uz * R], [x - ux * R, pad + ck.y + R, z - uz * R]], [nx, 0, nz], [[1, 0], [0, 0], [0, 1], [1, 1]]);
     }
-    if (s.lanterns && !(b._part > 0)) for (const ln of s.lanterns) addLantern(bucket, b._full || P, pad, s.h, ln, seed);
+    if (s.lanterns && !(b._part > 0)) for (const ln of s.lanterns) addLantern(bucket, b._full || P, pad, s.h, s.floorH, ln, seed);
     // ---- breezeway under a bridge part: soffit (with a light strip) + paved floor
     if (lift) {
       const contour = []; for (let i = 0; i < n; i++) contour.push(new THREE.Vector2(P[i * 2], P[i * 2 + 1]));
@@ -884,8 +901,11 @@ export function buildBuildings(data, hf, mats, roofs, lidar) {
       }
     }
     // ---- clay-tile wings: walls up to the measured eave, then a hipped / gabled tile roof over the wing's rectangle
-    for (const [k, eave, ridge, pitch, gable, dark] of wings) {
-      const r = b.rects[k]; const [rcx, rcz, rhw, rhd, rang] = r;
+    const roofWings = s.roofWings ?? wings.map(([k, eave, , pitch, gable, dark]) => ({
+      rect: b.rects[k], eave, pitch, gable, dark,
+    }));
+    for (const { rect: r, eave, pitch, gable = true, dark } of roofWings) {
+      const [rcx, rcz, rhw, rhd, rang] = r;
       const yE = pad + Math.max(eave, s.h);
       const ca = Math.cos(rang), sa = Math.sin(rang);
       const corner = (u, v) => [rcx + u * ca - v * sa, rcz + u * sa + v * ca];
@@ -1941,7 +1961,7 @@ function addColumn(bk, x, y0, z, r, h, seg = 16) {
 // curtain-wall lounge cantilevered out of the facade, wrapped in a slender metallic portal frame, with
 // visible dark floor slabs, warm cedar wood lounge ceilings, horizontal tie bars, and finely-spaced
 // angled laminated coloured glass vertical fins.
-function addLantern(bucket, P, pad, h, ln, seed) {
+function addLantern(bucket, P, pad, h, fh, ln, seed) {
   const n = P.length / 2;
   let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += P[i * 2]; cz += P[i * 2 + 1]; } cx /= n; cz /= n;
   let sxx = 0, szz = 0, sxz = 0;
@@ -1950,7 +1970,6 @@ function addLantern(bucket, P, pad, h, ln, seed) {
   let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
   for (let i = 0; i < n; i++) { const x = P[i * 2] - cx, z = P[i * 2 + 1] - cz; const u = x * a[0] + z * a[1], v = x * q[0] + z * q[1]; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
   const w = ln.w || 9.2, d = ln.d || 3.0, side = ln.side || 1, H = h + (ln.extra ?? 0.55);
-  const fh = ln.floorH || 3.18;
   const uc = u0 + (ln.u ?? 0.15) * (u1 - u0);
   // the facade on that side at this station along the bar (footprints are notched, so not the bbox)
   let vf = side > 0 ? -Infinity : Infinity;
@@ -1969,7 +1988,8 @@ function addLantern(bucket, P, pad, h, ln, seed) {
   const out = side * (d / 2);
 
   // high-clarity dark-mullion glass curtain-wall box
-  addLandmarkBox(bucket, { c, w, d, h: H, ang: th, mat: 'vg_glass', spacing: 1.45, winH: 2.55, floorH: fh, coping: 0, roofMat: 'roof_flat_new' }, pad, seed);
+  const spacing = 1.45;
+  addLandmarkBox(bucket, { c, w, d, h: H, ang: th, mat: 'vg_glass', spacing, winH: 2.55, floorH: fh, coping: 0, roofMat: 'roof_flat_new' }, pad, seed);
 
   // sleek architectural portal frame (slender side cheeks + crisp thin fascia + warm cedar soffit under header)
   const fb = bucket(ln.frame || 'frame_bronze');
@@ -1987,7 +2007,13 @@ function addLantern(bucket, P, pad, h, ln, seed) {
     const [sx, sz] = fx(0, out + side * (fD * 0.20));
     addBox(cb, sx, pad + H - 0.22, sz, w - 0.04, 0.06, fD * 0.85, th, 1.8);
   }
-  // crisp horizontal floor-slab spandrels & warm cedar lounge ceiling ledges + horizontal fin tie-bars
+  // Raised mullion caps track the six glazed bays behind the angled fins.
+  const bays = Math.max(1, Math.round(w / spacing));
+  for (let bay = 1; bay < bays; bay++) {
+    const [x, z] = fx(w * (bay / bays - 0.5), out + side * 0.025);
+    addBox(db, x, pad, z, 0.055, H - 0.18, 0.09, th, 1);
+  }
+  // Horizontal floor-slab spandrels and fin tie-bars
   const nFloors = Math.max(2, Math.round(H / fh));
   for (let fl = 1; fl < nFloors; fl++) {
     const yFl = pad + fl * fh;

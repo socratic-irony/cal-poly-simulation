@@ -1,3 +1,5 @@
+import { dexter47Styles } from './dexter47.js';
+
 // Hand-tuned overrides for landmark buildings, keyed by their OSM name. They are merged into the
 // per-building style (`b.s`) at load time, after tools/building-rules.mjs has run, so they can be
 // iterated on without rebuilding public/data/campus.json.
@@ -14,6 +16,7 @@
 const UU_ALLEY = { a: [209.9, 48.4], b: [224.5, 66.5], w: 5.6, h: 4.4 };   // OSM way 1431383646, tunnel=building_passage
 
 export const LANDMARK_STYLES = [
+  ...dexter47Styles,
   {
     // Julian A. McPhee University Union (1971, Esherick): salmon brick between heavy exposed concrete:
     // a deep shadowed colonnade at plaza level, a solid concrete balcony band, sunshade ledge and roof
@@ -166,7 +169,7 @@ const YTT = {
   wall: 'ytt_white', pal: 0, panel: 0, modernPanel: 1, stone: 0, belt: 0, trim: 0, lites: 0, frame: 'dark',
   coping: 1, copingMat: 'bronze_dark', copingH: 0.18, copingD: 0.42, plinth: 1, plinthMat: 'vg_limestone',
   win: 'grid', winW: 2.35, winH: 1.58, winSpacing: 3.65, floorH: 3.18, recess: 0.34, parapet: 0.48,
-  eyebrows: 1, eyebrowMat: 'bronze_dark', eyebrowOut: 0.42,
+  eyebrows: 1, eyebrowMat: 'bronze_dark', eyebrowOut: 0.56,
   entryCanopy: { w: 6.4, d: 2.5, y: 3.18 },
   roof: 'flat', noUnits: 1, solarRoof: 1, kind: 'dorm', flatForce: 'roof_flat_new',
 };
@@ -184,9 +187,9 @@ for (const [k, H] of Object.entries(YTT_HALLS)) {
     re: new RegExp('^172' + k + ' '),
     s: {
       ...YTT,
-      baseWall: 'ytt_sand',
+      baseWall: 'ytt_sand', baseStone: 1,
       baseH: H.baseH,
-      lanterns: H.at.map(([u, side]) => ({ u, side, w: 9.2, d: 3.0, floorH: 3.18, fins: H.fins, frame: H.frame })),
+      lanterns: H.at.map(([u, side]) => ({ u, side, w: 9.2, d: 3.0, fins: H.fins, frame: H.frame })),
     },
   });
 }
