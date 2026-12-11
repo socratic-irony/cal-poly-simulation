@@ -287,9 +287,20 @@ vec3 brickWall(vec2 p, float aa){
   // height-field normal (brick proud of mortar)
   float dx = (f.x < 0.5 ? 1.0 : -1.0) * (1.0 - smoothstep(e.x, e.x + 0.06, min(f.x, 1.0 - f.x))) ;
   float dy = (f.y < 0.5 ? 1.0 : -1.0) * (1.0 - smoothstep(e.y, e.y + 0.18, min(f.y, 1.0 - f.y)));
-  gWallN = normalize(vec3(dx * 0.7 * (1.0 - far), dy * 0.7 * (1.0 - far), 1.0));
-  gWallRough = mix(0.95, 0.78, brick);
+  // The outward normal opposes the height gradient. Soldier courses swap the UV axes.
+  vec2 slope = mix(vec2(dx, dy), vec2(dy, dx), gBrickNoStagger);
+  gWallN = normalize(vec3(-slope * 0.7 * (1.0 - far), 1.0));
+  gWallRough = mix(0.95, 0.78, mix(brick, 0.87, far));
   return outc;
+}
+
+// Narrow chamfers catch side light along panel reveals. Fade them as the joints
+// become smaller than a pixel so distant facades retain their average tone.
+void panelReveal(vec2 localUV, vec2 sizeM, float aa) {
+  vec2 edge = (0.5 - abs(localUV - 0.5)) * sizeM;
+  vec2 bevel = smoothstep(vec2(0.002), vec2(0.008), edge)
+             * (1.0 - smoothstep(vec2(0.008), vec2(0.024), edge));
+  gWallN.xy += sign(localUV - 0.5) * bevel * 0.38 * (1.0 - smoothstep(0.01, 0.045, aa));
 }
 
 // ---- procedural corrugated metal siding
@@ -430,7 +441,8 @@ const FACADE_FRAG_MAIN = /* glsl */ `
     float pjx = min(pfx, 1.0 - pfx) * PW;
     float pjy = min(pfy, 1.0 - pfy) * PH;
     float pjd = min(pjx, pjy);
-    float pjoint = 1.0 - smoothstep(0.004, 0.012 + aa, pjd);
+    panelReveal(vec2(pfx, pfy), vec2(PW, PH), aa);
+    float pjoint = (1.0 - smoothstep(0.004, 0.012 + aa, pjd)) * min(1.0, 0.02 / aa);
     float ptone = 0.94 + 0.11 * hash12(vec2(floor(ppx / PW), prow));
     float pbevel = 1.0 - smoothstep(0.012, 0.06, pjd);
     wallCol *= ptone;
@@ -445,7 +457,8 @@ const FACADE_FRAG_MAIN = /* glsl */ `
     float prow = floor(vWY / PH);
     float pfx = fract(vA.x / PW), pfy = fract(vWY / PH);
     float pjd = min(min(pfx, 1.0 - pfx) * PW, min(pfy, 1.0 - pfy) * PH);
-    float pjoint = 1.0 - smoothstep(0.004, 0.011 + aa, pjd);
+    panelReveal(vec2(pfx, pfy), vec2(PW, PH), aa);
+    float pjoint = (1.0 - smoothstep(0.004, 0.011 + aa, pjd)) * min(1.0, 0.02 / aa);
     float ptone = 0.975 + 0.05 * hash12(vec2(floor(vA.x / PW), prow));
     wallCol *= ptone;
     wallCol = mix(wallCol, wallCol * vec3(0.84, 0.82, 0.80), pjoint * 0.42);
@@ -694,7 +707,7 @@ vec3 mapN = gWallN; mapN.xy *= normalScale;
 normal = normalize(tbn * mapN);
 normal = normalize(mix(normal, nonPerturbedNormal, clamp(gWin + gFrame, 0.0, 1.0)));`);
   };
-  mat.customProgramCacheKey = () => 'facade-v7-' + mode;
+  mat.customProgramCacheKey = () => 'facade-v8-' + mode;
   void FLAT_DUMMY;
 }
 
