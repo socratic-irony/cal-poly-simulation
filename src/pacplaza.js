@@ -85,22 +85,39 @@ export function buildPacPlaza(hf) {
     benches.push(at(u, reach(i / (N - 1)) - 1, { rot: Math.atan2(nrm[i][0], nrm[i][1]) }));
   }
   const bb = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g.toNonIndexed(); };
-  // Two pairs of glazed doors beneath each straight flank of the curved lobby.
-  // Set the frames directly on the glass line, with local +Z toward the plaza.
-  const entrances = [1 / 6, 5 / 6].map(u => {
+  // Six glazed leaves under each brushed-metal canopy. Keep both banks on
+  // level paving between the supports; grade drops sharply at the SW end.
+  const entrances = [13 / 36, 29 / 36].map(u => {
     const i = idxAt(u);
     const [nx, nz] = nrm[i];
-    const x = pts[i][0] - nx * 0.24, z = pts[i][1] - nz * 0.24;
+    const x = pts[i][0] - nx * 0.32, z = pts[i][1] - nz * 0.32;
     return { x, z, y: hf.surface(x, z) + 0.07, rot: Math.atan2(-nx, -nz) };
   });
-  const frames = [bb(4.28, 0.14, 0.4, 0, 2.5, -0.1)];
-  for (const x of [-2, -1, 0, 1, 2]) frames.push(bb(0.07, 2.7, 0.36, x, 1.12, -0.1));
-  for (const x of [-1, 1]) {
-    frames.push(bb(1.96, 0.16, 0.1, x, 0.1, 0));
-    for (const dx of [-0.13, 0.13]) frames.push(bb(0.04, 0.72, 0.12, x + dx, 1.08, 0.06));
+  // Local +Z faces the plaza. Wide outer jambs close the returns to the
+  // faceted footprint behind the smoothed glass line.
+  const frames = [
+    bb(5.84, 0.14, 1.65, 0, 2.59, 0.36),
+    bb(5.58, 0.12, 0.16, 0, 2.46, 0),
+    bb(5.6, 0.12, 0.52, 0, -0.035, -0.05),
+  ];
+  for (const side of [-1, 1]) frames.push(bb(0.12, 2.6, 0.65, side * 2.76, 1.22, -0.23));
+  const lights = [];
+  for (const x of [-1.84, 0, 1.84]) {
+    frames.push(bb(0.06, 2.42, 0.12, x, 1.2, 0));
+    for (const side of [-1, 1]) {
+      frames.push(bb(0.9, 0.15, 0.1, x + side * 0.46, 0.11, 0));
+      const pull = x + side * 0.12;
+      frames.push(bb(0.035, 0.7, 0.04, pull, 1.07, 0.09));
+      for (const y of [0.76, 1.38]) frames.push(bb(0.035, 0.035, 0.12, pull, y, 0.04));
+    }
+    const lamp = new THREE.CylinderGeometry(0.105, 0.105, 0.025, 16);
+    lamp.translate(x, 2.515, 0.82);
+    lights.push(lamp.toNonIndexed());
   }
-  inst(mergeGeometries(frames), new THREE.MeshStandardMaterial({ color: 0x93999b, roughness: 0.34, metalness: 0.6 }), entrances, 'pac-door-frames');
-  inst(bb(4, 2.54, 0.065, 0, 1.2, -0.04), new THREE.MeshStandardMaterial({ color: 0x233945, roughness: 0.12 }), entrances, 'pac-door-glass');
+  for (const x of [-0.92, 0.92]) frames.push(bb(0.115, 2.42, 0.14, x, 1.2, 0));
+  inst(mergeGeometries(frames), new THREE.MeshStandardMaterial({ color: 0xc2c2b9, roughness: 0.3, metalness: 0.55 }), entrances, 'pac-door-frames');
+  inst(mergeGeometries(lights), new THREE.MeshBasicMaterial({ color: 0xffe5b4 }), entrances, 'pac-entry-lights');
+  inst(bb(5.52, 2.5, 0.065, 0, 1.19, -0.04), new THREE.MeshStandardMaterial({ color: 0x38535f, roughness: 0.1, metalness: 0.38 }), entrances, 'pac-door-glass');
   const wood = [bb(2.0, 0.06, 0.26, 0, 0.46, -0.15), bb(2.0, 0.06, 0.26, 0, 0.46, 0.15), bb(2.0, 0.06, 0.18, 0, 0.82, -0.28)];
   const conc = [-0.9, 0.9].flatMap(x => [bb(0.14, 0.46, 0.7, x, 0.23, 0), bb(0.1, 0.36, 0.1, x, 0.64, -0.28)]);
   const wg = mergeGeometries(wood), cg = mergeGeometries(conc);
