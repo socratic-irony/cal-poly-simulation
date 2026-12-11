@@ -2488,7 +2488,17 @@ function addAdministration(bucket, pad, yBot, seed, signs, doors) {
     const fh = (T - G - 0.4) / 4;
     if (long) {
       const m = len / 28;
-      for (let i = 0; i < 28; i++) for (let fl = 0; fl < 4; fl++) box(win, (i + 0.5) * m, 0.02, G + 0.55 + fl * fh, m * 0.5, fh * (((i + fl) % 3) ? 0.74 : 0.5), 0.07);
+      for (let fl = 0; fl < 4; fl++) {
+        const sill = G + 0.55 + fl * fh;
+        // Narrow horizontal panel joints sit well behind the white vertical fins.
+        box(shade, len / 2, 0.015, sill - 0.13, len, 0.04, 0.05);
+        for (let i = 0; i < 28; i++) {
+          const t = (i + 0.5) * m, h = fh * (((i + fl) % 3) ? 0.74 : 0.5);
+          box(win, t, 0.02, sill, m * 0.5, h, 0.07);
+          box(shade, t, 0.08, sill - 0.045, m * 0.56, 0.05, 0.18);
+          if (h > 1.5) box(shade, t, 0.06, sill + h - 0.38, m * 0.5, 0.04, 0.05);
+        }
+      }
       for (let i = 0; i <= 28; i++) box(white, i * m, 0.26, G + 0.3, 0.17, T - G + 0.1, 0.56);
     } else {
       const m = len / 14;
@@ -2555,6 +2565,21 @@ function addAdministration(bucket, pad, yBot, seed, signs, doors) {
   };
   seg(0, 0, 1, 'brick'); seg(1, 0, 1, 'under'); seg(2, 0, 1, 'under');
   const link = seg(3, 0, 1, 'glass');
+  // Road-level double doors in the glazed connector. Keep their threshold level
+  // with the raised colonnade even where the lower storey is exposed.
+  const entry = (bk, t, out, y, w, h, d) => {
+    const x = link.mx + link.ux * t + link.nx * out;
+    const z = link.mz + link.uz * t + link.nz * out;
+    addBox(bk, x, base + y, z, w, h, d, Math.atan2(link.uz, link.ux), 1.6);
+  };
+  entry(conc, 0, 0.72, -0.19, 4.4, 0.27, 1.6);
+  entry(white, 0, 0.68, 2.85, 4.4, 0.18, 1.5);
+  entry(shade, 0, 0.06, 2.36, 3.9, 0.09, 0.15);
+  for (const t of [-1.9, -1, 0, 1, 1.9]) entry(shade, t, 0.05, 0.08, 0.075, 2.77, 0.14);
+  for (const side of [-1, 1]) {
+    entry(win, side * 0.5, 0.025, 0.09, 0.95, 2.28, 0.04);
+    entry(bucket('metal_silver'), side * 0.14, 0.08, 0.89, 0.036, 0.54, 0.09);
+  }
   seg(4, 0, 1, 'brick');
   const front = seg(5, 0, 1, 'brick');
   seg(6, 0, 0.6, 'brick'); seg(6, 0.6, 0.82, 'glass'); seg(6, 0.82, 1, 'brick');

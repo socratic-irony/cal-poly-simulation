@@ -25,10 +25,23 @@ export const LANDMARK_STYLES = [
       wall: 'brick_terracotta', pal: 0, panel: 0, stone: 0, belt: 0, trim: 0, lites: 0, coping: 0, brickBase: 0,
       win: 'grid', winW: 1.5, winH: 2.1, winSpacing: 3.6, floorH: 4.6, recess: 0.4, parapet: 0.2, frame: 'dark',
       arcade: { d: 4.2, h: 4.4, sp: 7.2, w: 0.8, mat: 'concrete_board' }, arcadeAll: 1, fins: 0,
-      bands: [{ y: 4.4, h: 1.25, out: 1.5, mat: 'concrete_board' }, { y: 8.2, h: 0.18, out: 0.5, mat: 'concrete_board' }, { y: 0, top: 1, h: 1.0, out: 0.6, mat: 'concrete_board' }],
+      bands: [
+        { y: 4.4, h: 1.25, out: 1.5, mat: 'concrete_board' },
+        { y: 5.65, h: 0.09, out: 1.59, mat: 'concrete_light' },
+        { y: 8.2, h: 0.18, out: 0.5, mat: 'concrete_board' },
+        { y: 0, top: 1, h: 1.0, out: 0.6, mat: 'concrete_board' },
+      ],
       boxes: [
         // glazed bay and the concrete volume above it
         { c: [242.77, 86.56], w: 13, d: 0.9, ang: 0.448, y0: 5.6, h: 9.45, mat: 'vg_glass', spacing: 1.3, winH: 1.7, floorH: 1.9, coping: 1, copingMat: 'concrete_board', roofMat: 'roof_flat' },
+        // Carry the head of the bay back to the roof volume. The projected
+        // mullions follow the ten panes across the plaza-facing glass.
+        { c: [243.16, 85.75], w: 13.4, d: 3.5, ang: 0.448, y0: 9.42, h: 9.91, mat: 'concrete_board', win: 'none', coping: 0 },
+        ...Array.from({ length: 11 }, (_, i) => {
+          const t = (i - 5) * 1.3, ang = 0.448;
+          const c = [242.77 + t * Math.cos(ang) - 0.49 * Math.sin(ang), 86.56 + t * Math.sin(ang) + 0.49 * Math.cos(ang)];
+          return { c, w: 0.09, d: 0.19, ang, y0: 5.67, h: 9.4, mat: 'metal_dark', win: 'none', coping: 0 };
+        }),
         { c: [245.81, 82.53], w: 13, d: 7, ang: 0.448, y0: 9.5, h: 12.9, mat: 'concrete_board', win: 'none', coping: 0 },
         // brick tower at the south-east corner, the concrete clock box on it, and the stair landing
         { c: [253.19, 88.63], w: 6, d: 6, ang: 0.448, y0: -2, h: 12.4, mat: 'brick_terracotta', win: 'grid', winW: 0.7, winH: 1.5, spacing: 3, floorH: 4.6, copingMat: 'concrete_board' },
