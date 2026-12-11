@@ -75,7 +75,11 @@ const FROST_GLASS = {
   wall: 'metal_silver_glass', win: 'curtain', winW: 1.5, winH: 2.6, winSpacing: 1.6, floorH: 4.4, pal: 0, panel: 0, lites: 0, trim: 0,
   recess: 0.1, parapet: 0.5, coping: 1, forceH: 18.2, flatForce: 'roof_flat_new', noUnits: 1,
   fins: 1.6, finMat: 'coping', finDepth: 0.55, finW: 0.07, finFrom: 4.55,
-  bands: [{ y: 4.4, h: 0.3, out: 0.6, mat: 'coping' }, { y: 8.8, h: 0.3, out: 0.6, mat: 'coping' }, { y: 13.2, h: 0.3, out: 0.6, mat: 'coping' }],
+  // Let the pale floor edges shade the glass and close the top of the fin screen.
+  bands: [4.4, 8.8, 13.2, 17.9].flatMap(y => [
+    { y, h: 0.3, out: 0.6, mat: 'coping' },
+    { y: y - 0.09, h: 0.09, out: 0.46, mat: 'metal_dark' },
+  ]),
 };
 const FROST_BRICK = (h) => ({
   wall: 'brick_buff', win: 'grid', winW: 0.9, winH: 2.9, winSpacing: 5.4, floorH: 4.4, pal: 0, panel: 0, lites: 0, trim: 0,
@@ -94,6 +98,10 @@ const BAKER = {
   boxes: [
     // thin entrance canopy projecting from the foot of the lantern toward the lawn
     { c: [89.4, -49.6], w: 20, d: 7.5, y0: 4.25, h: 4.6, ang: -0.237, mat: 'metal_dark', win: 'none', coping: 0, roofMat: 'roof_metal_silver' },
+    // Two slender steel supports just inboard of the outer canopy corners.
+    ...[[81.84, -44.68], [98.36, -48.68]].map(c => ({
+      c, w: 0.24, d: 0.24, y0: -0.6, h: 4.25, ang: -0.237, mat: 'rail', win: 'none', coping: 0,
+    })),
     { c: [88.35, -54.1], w: 17, d: 6, h: 22.5, ang: -0.237, louvers: 1.05, louverFrom: 4.6, louverFaces: [1, 2, 3], spacing: 1.7, winH: 3.0, floorH: 4.3 },
   ],
 };
@@ -104,9 +112,6 @@ LANDMARK_STYLES.push(
     s: {
       atrium: null, noLidar: 1,
       passages: [FROST_WAIST],
-      // glazed atrium roof between the towers (the interior photos show a top-lit atrium; its exact outline is estimated)
-      boxes: [
-      ],
       splits: [{ a: [31, -200], b: [31, -50] }, { a: [89, -200], b: [89, -50] }, { a: [-50, -128], b: [200, -128] }, { a: [-50, -150], b: [200, -150] }],
       cells: (x, z, lift) => {
         if (lift) return FROST_GLASS;
@@ -251,7 +256,13 @@ LANDMARK_STYLES.push({
 {
   const FH = 4.45, L = (k) => k * FH;
   const lib = { wall: 'concrete_cream', spacing: 1.5, fins: { d: 0.6, w: 0.22, from: 1.3 }, recess: 0.35 };
-  const band = (k) => ({ y: L(k) - 0.35, h: 1.65, out: 0.6 }), cap = (k, h = 1.0) => ({ y: L(k) - 0.05, h, out: 0.5 });
+  // CalPoly94/95: the transom sits behind the concrete blades, with a projecting sill below.
+  const libraryBands = (floor, capHeight = 1) => [
+    { y: L(floor) - 0.35, h: 1.65, out: 0.6 },
+    { y: L(floor) + 1.30, h: 0.07, out: 0.67, mat: 'coping' },
+    { y: L(floor) + FH * 0.72, h: 0.09, out: 0.16, mat: 'frame_bronze' },
+    { y: L(floor + 1) - 0.05, h: capHeight, out: 0.5 },
+  ];
   const court = [[-22, 6], [16, 6], [16, 26], [-22, 26]];
   LANDMARK_STYLES.push({
     re: /^Robert E\. Kennedy Library$/,
@@ -261,12 +272,12 @@ LANDMARK_STYLES.push({
         // ground floor: glazing set back behind square columns
         { ...lib, poly: 'footprint', holes: 'footprint', y0: 0, y1: L(1), inset: 3.0, win: 'storefront', spacing: 3.75, fins: null, columns: { sp: 7.5, w: 0.8 } },
         { ...lib, poly: [[-44.3, -23.5], [33.2, -23.5], [33.5, -17.4], [31.8, -14.2], [31.9, 3.6], [39.7, 3.9], [39.7, 38.3], [-44.3, 38.6]], holes: 'footprint',
-          y0: L(1), y1: L(2), soffit: 1, bands: [band(1), cap(2)] },
+          y0: L(1), y1: L(2), soffit: 1, bands: libraryBands(1) },
         { ...lib, poly: [[-42, -18.5], [30, -18.5], [30, 6], [37.5, 6], [37.5, 38.5], [-42, 38.5]], holes: [[[-18, 10], [14, 10], [14, 26], [-18, 26]]],
-          y0: L(2), y1: L(3), bands: [band(2), cap(3)] },
+          y0: L(2), y1: L(3), bands: libraryBands(2) },
         { ...lib, poly: [[-42, -18.5], [-30, -18.5], [-30, -14], [18, -14], [18, -18.5], [30, -18.5], [30, 6], [34, 6], [34, 38.5], [-42, 38.5]], holes: [court],
-          y0: L(3), y1: L(4), bands: [band(3), cap(4)] },
-        { ...lib, poly: [[-42, -14], [30, -14], [30, 38.5], [-42, 38.5]], holes: [court], y0: L(4), y1: L(5), bands: [band(4), cap(5, 1.3)] },
+          y0: L(3), y1: L(4), bands: libraryBands(3) },
+        { ...lib, poly: [[-42, -14], [30, -14], [30, 38.5], [-42, 38.5]], holes: [court], y0: L(4), y1: L(5), bands: libraryBands(4, 1.3) },
         // solid stair towers on the north face
         { wall: 'concrete_cream', win: 'none', poly: [[-28.7, -19.5], [-24, -19.5], [-24, -13.5], [-28.7, -13.5]], y0: L(2), y1: L(5) + 1.3 },
         { wall: 'concrete_cream', win: 'none', poly: [[12.5, -19.5], [18.4, -19.5], [18.4, -13.5], [12.5, -13.5]], y0: L(2), y1: L(5) + 1.3 },
@@ -302,9 +313,38 @@ LANDMARK_STYLES.push({
   // Building 41 complex (reference/photos/BrownEng.JPG): pale grey concrete block, a long smoked-glass curtain wall
   // and dark grey metal. 41-A Grant M. Brown Engineering takes the dark glass; 41-B Baldwin and Mary Reinhold Aerospace
   // Engineering Laboratories (wind tunnel labs) is modelled as the block-and-dark-metal part of the same complex.
-  LANDMARK_STYLES.push({ re: /^Brown Engineering$/, s: { wall: 'dark_glass', win: 'curtain', winW: 1.5, winH: 2.4, winSpacing: 1.5, floorH: 3.9, pal: 0, panel: 0, stone: 0,
+  // Carry the curved glazing through both storeys. The stepped upper LiDAR
+  // contour sits back from the surveyed wall and would break the reflection.
+  const north = [[-443.7, -216.5], [-434.4, -217.3], [-420.6, -220], [-406.5, -224.3], [-395, -228.8], [-384.3, -233.5]];
+  const glazing = [];
+  for (let i = 1; i < north.length; i++) {
+    const [x, z] = north[i - 1], [ex, ez] = north[i];
+    const ang = Math.atan2(ez - z, ex - x);
+    const w = Math.hypot(ex - x, ez - z);
+    const c = [(x + ex) / 2 - 1.25 * Math.sin(ang), (z + ez) / 2 + 1.25 * Math.cos(ang)];
+    glazing.push({ c, w: w + 0.06, ang, d: 3.12, h: 8.65, mat: 'dark_glass', win: 'curtain', floorH: 4.32, coping: 0 });
+    // Thin aluminium rails at the transoms and slab line.
+    for (const y of [2.38, 4.32, 6.70, 8.65]) {
+      glazing.push({ c, w: w + 0.08, ang, d: 3.26, y0: y, h: y + 0.06, mat: 'metal_silver', win: 'none', coping: 0 });
+    }
+  }
+  // Pale end returns face across the path at either end of the glass.
+  for (const [x, z, ang] of [[-443.7, -216.5, 1.48], [-384.3, -233.5, 1.095]]) {
+    glazing.push({ c: [x + 1.6 * Math.cos(ang), z + 1.6 * Math.sin(ang)], ang, w: 3.96, d: 0.55,
+      y0: -0.6, h: 8.81, mat: 'concrete_cream', win: 'none', coping: 0 });
+  }
+  LANDMARK_STYLES.push({ re: /^Brown Engineering$/, s: { boxes: glazing, wall: 'dark_glass', win: 'curtain', winW: 1.5, winH: 2.4, winSpacing: 1.5, floorH: 3.9, pal: 0, panel: 0, stone: 0,
     trim: 0, belt: 0, lites: 0, parapet: 0.4, coping: 1, bands: [{ y: 0, top: 1, h: 0.6, out: 0.1, mat: 'metal_dark' }] } });
-  LANDMARK_STYLES.push({ re: /^Reinhold Aerospace/, s: { wall: 'concrete_light', roof: 'flat', stone: 1, panel: 0, pal: 0, frame: 'dark', trim: 0, belt: 0, lites: 0,
+  // Screen the high lab windows along the east wall. Follow the seven
+  // window bays between the footprint's north-east and south-east corners.
+  const labScreens = [];
+  for (let i = 0; i < 7; i++) {
+    const t = (i + 0.5) / 7;
+    labScreens.push({ c: [-419 + 9.6 * t, -179.7 + 42.3 * t], ang: Math.atan2(42.3, 9.6),
+      w: 2.4, d: 0.34, y0: 4.24, h: 5.26, mat: 'metal_dark', win: 'none', coping: 0,
+      louverFaces: [0], louvers: 0.26, louverFrom: 0.08 });
+  }
+  LANDMARK_STYLES.push({ re: /^Reinhold Aerospace/, s: { boxes: labScreens, wall: 'concrete_light', roof: 'flat', stone: 1, panel: 0, pal: 0, frame: 'dark', trim: 0, belt: 0, lites: 0,
     win: 'grid', winW: 1.7, winH: 1.5, winSpacing: 6.5, floorH: 3.9, recess: 0.3, parapet: 0.5, coping: 0,
     bands: [{ y: 0, top: 1, h: 1.5, out: 0.12, mat: 'metal_dark' }] } });
   // Engineering IV (AC Martin, 2007; Aerospace + Mechanical): long bars of silver corrugated metal with ribbon windows
@@ -313,13 +353,26 @@ LANDMARK_STYLES.push({
     brickBase: 1, baseMat: 'ochre_panel', tierWall: 'ochre_panel', tierBlank: 0, canopyLift: 2.4, canopyOut: 2.8 } });
 }
 
-// ---- Aero Hangar: the south-east gable gets a hangar-door track and the edges of six sliding leaves
+// ---- Aero Hangar: the north-east gable gets a hangar-door track and six sliding leaves
 // (door side assumed from the apron / parking layout; the vault itself is measured by LiDAR)
 {
-  const c = [-299.41, -543.17], e1 = [Math.cos(2.2944), Math.sin(2.2944)], u = [Math.cos(0.7242), Math.sin(0.7242)];
-  const end = [c[0] - e1[0] * 15.25, c[1] - e1[1] * 15.25];
-  const box = (off, w, y0, h, d = 0.3) => ({ c: [end[0] + u[0] * off, end[1] + u[1] * off], w, d, y0, h, ang: 0.7242, mat: 'metal_dark', win: 'none', coping: 0, roofMat: 'roof_metal_silver' });
-  LANDMARK_STYLES.push({ re: /^Aero Hang[ae]r$/, s: { boxes: [box(0, 22.5, 6.2, 6.65, 0.45), ...[-11, -7.3, -3.65, 0, 3.65, 7.3, 11].map((o) => box(o, 0.16, 0, 6.2)), box(0, 22.5, 0, 0.12, 0.5)] } });
+  // The mapped wall runs slightly oblique to the vault. Seat the door
+  // frame beyond both surfaces so the outer leaves stay visible.
+  const ang = 2.2944 - Math.PI / 2;
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  const box = (off, w, y0, h, d, mat = 'metal_dark') => ({
+    c: [-299.41 + sa * 15.25 + ca * off, -543.17 - ca * 15.25 + sa * off],
+    w, d, y0, h, ang, mat, win: 'none', coping: 0, roofMat: 'roof_metal_silver',
+  });
+  const doors = [box(0, 22.5, 6.2, 6.65, 1.25), box(0, 22.5, 0, 0.12, 1.1)];
+  const bay = 22 / 6;
+  for (let i = 0; i < 6; i++) {
+    const x = (i - 2.5) * bay;
+    doors.push(box(x, bay - 0.08, 0.1, 6.2, 0.64 + (i % 2) * 0.12, 'metal_silver'));
+    doors.push({ ...box(x, 3, 2.82, 3.82, 0.88, 'dark_glass'), win: 'curtain', floorH: 2.35 });
+  }
+  for (let i = 0; i <= 6; i++) doors.push(box(i * bay - 11, 0.13, 0, 6.2, 0.96));
+  LANDMARK_STYLES.push({ re: /^Aero Hang[ae]r$/, s: { boxes: doors } });
 }
 
 export function applyLandmarkStyle(b) {
