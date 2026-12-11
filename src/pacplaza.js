@@ -1,15 +1,22 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { pacCurve } from './buildings.js';
+import { rng } from './util.js';
 
 // The plaza in front (SE) of the Christopher Cohan Performing Arts Center: warm scored-concrete paving with a
-// brick-pink border, a sweep of black bollards, benches facing the hall and a pair of concrete spheres.
+// brick-pink border, a sweep of black bollards, benches facing the hall and wire globes.
 // Everything is laid out relative to the hall's smoothed front curve (see pacCurve in buildings.js).
 export function buildPacPlaza(hf) {
   const group = new THREE.Group(); group.name = 'pac-plaza';
   const { pts, nrm, arc, N } = pacCurve();
   const L = arc[N - 1];
-  const out = (i, d) => [pts[i][0] - nrm[i][0] * d, pts[i][1] - nrm[i][1] * d];   // d metres outward (toward the plaza)
+  // Fan the paving out gradually. Offsetting by the local glass normal pinches
+  // the outer curb and pushes the benches together at the concave bend.
+  const out = (i, d) => {
+    const t = arc[i] / L;
+    const angle = THREE.MathUtils.lerp(Math.PI / 6, Math.PI / 3, t);
+    return [pts[i][0] + Math.sin(angle) * d, pts[i][1] + Math.cos(angle) * d];
+  };
   const idxAt = (u) => Math.min(N - 1, Math.max(0, Math.round(u * (N - 1))));
   const reach = (u) => 11 + 7 * Math.sin(Math.PI * Math.min(1, Math.max(0, u)));  // how far the paving fans out
 
@@ -17,19 +24,24 @@ export function buildPacPlaza(hf) {
   {
     const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
     g.fillStyle = '#cbb9a3'; g.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 9000; i++) { const v = 170 + Math.random() * 60; g.fillStyle = `rgba(${v + 18},${v},${v - 18},0.16)`; g.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 3, 2 + Math.random() * 3); }
+    const random = rng(486219813);
+    for (let i = 0; i < 9000; i++) {
+      const v = 170 + random() * 60;
+      g.fillStyle = `rgba(${v + 18},${v},${v - 18},0.16)`;
+      g.fillRect(random() * 512, random() * 512, 2 + random() * 3, 2 + random() * 3);
+    }
     g.strokeStyle = 'rgba(95,80,66,0.55)'; g.lineWidth = 3;
     g.strokeRect(1.5, 1.5, 509, 509);
     g.strokeStyle = 'rgba(95,80,66,0.25)'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(256, 0); g.lineTo(256, 512); g.moveTo(0, 256); g.lineTo(512, 256); g.stroke();
     const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-    const NU = N - 1, NV = 12, pos = [], uv = [], idx = [], col = [];
+    const NU = N - 1, NV = 12, pos = [], uv = [], idx = [];
     for (let i = 0; i <= NU; i++) {
       const u = i / NU, R = reach(u);
       for (let j = 0; j <= NV; j++) {
         const d = -0.6 + (R + 0.6) * (j / NV), [x, z] = out(i, d);
-        pos.push(x, hf.surface(x, z) + 0.07, z); uv.push(arc[i] / 3, d / 3);
-        const border = j === NV ? 1 : 0; col.push(1, 1, 1); void border;
+        pos.push(x, hf.surface(x, z) + 0.07, z);
+        uv.push((x - z) / (3 * Math.SQRT2), (x + z) / (3 * Math.SQRT2));
       }
     }
     for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * (NV + 1) + j, b = a + NV + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
@@ -68,10 +80,29 @@ export function buildPacPlaza(hf) {
 
   // benches facing the hall (slatted wood on concrete ends)
   const benches = [];
-  for (const u of [0.10, 0.16, 0.22, 0.28]) { const i = idxAt(u); const p = at(u, 15 + 1.5 * ((u * 100) % 2)); p.rot = Math.atan2(nrm[i][0], nrm[i][1]); benches.push(p); }  // seats face the hall
+  for (const u of [0.06, 0.24, 0.30, 0.36]) {
+    const i = idxAt(u);
+    benches.push(at(u, reach(i / (N - 1)) - 1, { rot: Math.atan2(nrm[i][0], nrm[i][1]) }));
+  }
   const bb = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g.toNonIndexed(); };
+  // Two pairs of glazed doors beneath each straight flank of the curved lobby.
+  // Set the frames directly on the glass line, with local +Z toward the plaza.
+  const entrances = [1 / 6, 5 / 6].map(u => {
+    const i = idxAt(u);
+    const [nx, nz] = nrm[i];
+    const x = pts[i][0] - nx * 0.24, z = pts[i][1] - nz * 0.24;
+    return { x, z, y: hf.surface(x, z) + 0.07, rot: Math.atan2(-nx, -nz) };
+  });
+  const frames = [bb(4.28, 0.14, 0.4, 0, 2.5, -0.1)];
+  for (const x of [-2, -1, 0, 1, 2]) frames.push(bb(0.07, 2.7, 0.36, x, 1.12, -0.1));
+  for (const x of [-1, 1]) {
+    frames.push(bb(1.96, 0.16, 0.1, x, 0.1, 0));
+    for (const dx of [-0.13, 0.13]) frames.push(bb(0.04, 0.72, 0.12, x + dx, 1.08, 0.06));
+  }
+  inst(mergeGeometries(frames), new THREE.MeshStandardMaterial({ color: 0x93999b, roughness: 0.34, metalness: 0.6 }), entrances, 'pac-door-frames');
+  inst(bb(4, 2.54, 0.065, 0, 1.2, -0.04), new THREE.MeshStandardMaterial({ color: 0x233945, roughness: 0.12 }), entrances, 'pac-door-glass');
   const wood = [bb(2.0, 0.06, 0.26, 0, 0.46, -0.15), bb(2.0, 0.06, 0.26, 0, 0.46, 0.15), bb(2.0, 0.06, 0.18, 0, 0.82, -0.28)];
-  const conc = [bb(0.14, 0.46, 0.7, -0.9, 0.23, 0), bb(0.14, 0.46, 0.7, 0.9, 0.23, 0)];
+  const conc = [-0.9, 0.9].flatMap(x => [bb(0.14, 0.46, 0.7, x, 0.23, 0), bb(0.1, 0.36, 0.1, x, 0.64, -0.28)]);
   const wg = mergeGeometries(wood), cg = mergeGeometries(conc);
   inst(wg, new THREE.MeshStandardMaterial({ color: 0x7a5636, roughness: 0.7 }), benches, 'pac-bench-seats');
   inst(cg, new THREE.MeshStandardMaterial({ color: 0xb9b2a6, roughness: 0.9 }), benches, 'pac-bench-ends');

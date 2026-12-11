@@ -128,14 +128,27 @@ LANDMARK_STYLES.push(
   { re: /Warren J\. Baker Center/, s: BAKER },
 );
 
+// The PAC shells use the plaza level as their baseline. Keep one full-height lobby bay
+// below the first lip, independent of the survey's average across all three shells.
+LANDMARK_STYLES.push({
+  re: /^Christopher Cohan Performing Arts Center$/,
+  s: { noLidar: 1, floorH: 4, parapet: 0, trim: 0, belt: 0, recess: 0.08, noUnits: 1 },
+});
+
 // ---- ASI Recreation Center: the 2012 expansion's street corner is a two-storey glass fitness pavilion
 // with a rounded corner and thick red rainscreen bands, cantilevered over round white columns; the
 // silver barrel-vaulted gyms behind are measured by LiDAR and left to the generic vault builder.
 const REC_PAVILION = {
   wall: 'metal_silver_glass', win: 'curtain', winW: 1.7, winH: 2.4, winSpacing: 1.8, floorH: 4.6, accent: null, pal: 0,
-  forceH: 14.6, noTiers: 1, noVaults: 1, noUnits: 1, vaultWall: null, parapet: 0.3, recess: 0.08,
+  forceH: 14.6, noLidar: 1, noUnits: 1, vaultWall: null, parapet: 0.3, recess: 0.08,
   arcade: { d: 3.6, h: 5.0, sp: 8.5, w: 1.0, round: 1 }, arcadeAll: 1,
-  bands: [{ y: 5.0, h: 2.0, out: 0.3, mat: 'panel_red' }, { y: 0, top: 1, h: 1.7, out: 0.3, mat: 'panel_red' }],
+  // The photo shows a much deeper apron at the cantilever than at the roof,
+  // with thin aluminum rails crossing the curved glazing between them.
+  bands: [
+    { y: 5, h: 1.15, out: 0.17, mat: 'panel_red' },
+    ...[6.16, 7.12, 9.2, 9.85, 11.73, 13.77].map(y => ({ y, h: 0.08, out: 0.12, mat: 'metal_silver' })),
+    { top: 1, h: 1.08, out: 0.17, mat: 'panel_red' },
+  ],
   fillet: 14,
 };
 LANDMARK_STYLES.push({
