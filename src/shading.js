@@ -145,14 +145,19 @@ void roofPattern(vec2 ruv, out vec3 col){
     float pid = floor(ruv.x / PW); float f = fract(ruv.x / PW);
     float r1 = hash11(pid + uSeed * 7.0);
     vec3 mc = uRA * (0.90 + 0.18 * r1);
+    // The folded edge is much narrower than a roof pan. Filter its specular
+    // highlight first, then fade the panel tint at a full pan per pixel.
+    float pixelWidth = fwidth(ruv.x);
+    float fold = 1.0 - smoothstep(0.025, 0.14, pixelWidth);
+    mc = mix(mc, uRA * 0.99, smoothstep(0.5 * PW, PW, pixelWidth));
     float seamD = min(f, 1.0 - f) * PW;
     float seam = 1.0 - smoothstep(0.012, 0.03, seamD);
-    mc *= 1.0 + 0.22 * seam - 0.18 * smoothstep(0.03, 0.06, seamD) * (1.0 - smoothstep(0.06, 0.09, seamD));
+    mc *= 1.0 + fold * (0.22 * seam - 0.18 * smoothstep(0.03, 0.06, seamD) * (1.0 - smoothstep(0.06, 0.09, seamD)));
     float streak = vnoise2(vec2(ruv.x * 7.0 + uSeed, ruv.y * 0.08));
     mc *= 0.88 + 0.18 * streak;
     float stain = smoothstep(0.55, 0.85, fbm2(ruv * 0.35 + uSeed)); mc = mix(mc, mc * vec3(0.78, 0.7, 0.62), stain * 0.5);
     float dh = (f < 0.5 ? 1.0 : -1.0) * (1.0 - smoothstep(0.0, 0.04, seamD)) * 0.7;
-    gRoofN = normalize(vec3(dh, 0.0, 1.0)); gRoofRough = 0.42 + 0.2 * streak; gRoofMetal = 0.55; col = mc;
+    gRoofN = normalize(vec3(dh * fold, 0.0, 1.0)); gRoofRough = 0.42 + 0.2 * streak; gRoofMetal = 0.55; col = mc;
   #else // ROOF_FLAT : membrane with gravel / roll seams / stains
     vec3 fc = uRA;
     float g = 0.5 * vnoise2(ruv * 38.0) + 0.3 * vnoise2(ruv * 95.0) + 0.2 * vnoise2(ruv * 210.0); fc *= 0.86 + 0.28 * g;
@@ -309,8 +314,10 @@ vec3 metalWall(vec2 p, float aa, float seed){
   float panel = floor(p.x / 0.914);
   float r1 = hash11(panel * 3.3 + seed * 17.0);
   float ph = fract(p.x / RP);
-  float s = sin(ph * 6.28318);
-  float c = cos(ph * 6.28318);
+  // Stop resolving ribs below two pixels per period.
+  float rib = 1.0 - smoothstep(0.22 * RP, 0.5 * RP, fwidth(p.x));
+  float s = sin(ph * 6.28318) * rib;
+  float c = cos(ph * 6.28318) * rib;
   vec3 col = uMetal * (0.88 + 0.24 * r1);
   col *= 0.90 + 0.12 * s;                                                   // rib shading
   float seam = 1.0 - smoothstep(0.0, 0.02, abs(fract(p.x / 0.914) - 0.0) * 0.914 * 0.0 + min(fract(p.x / 0.914), 1.0 - fract(p.x / 0.914)) * 0.914);
