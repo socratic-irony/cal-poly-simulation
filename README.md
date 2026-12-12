@@ -53,7 +53,7 @@ Next time, you only need steps 3 and 5 and the `npm run dev` command.
 | Slide the view | Right-click and drag |
 | Zoom | Scroll |
 | See a building's name | Click the building |
-| Fly a plane | Click **Fly plane** beside Walk mode. Move the mouse left or right to bank, up to climb and down to descend. Center it to level out. Hold `W` or `S` to increase or decrease throttle. Press `R` to restart or `Esc` to return to orbit. |
+| Fly a plane | Click **Fly plane** beside **Walk mode**. See [Flight controls](#flight-controls). |
 | Walk on the ground | Press `G` (press `G` again to go back) |
 | Move while walking | `W` `A` `S` `D` or the arrow keys; hold `Shift` to run |
 | Fly while walking | Press `F`, then `Space` to go up and `C` to go down |
@@ -61,6 +61,24 @@ Next time, you only need steps 3 and 5 and the `npm run dev` command.
 | Hide or show the buttons | Press `H` |
 
 The bar at the bottom jumps to landmarks and changes the time of day and the season.
+
+## Flight controls
+
+You start airborne south of campus, heading north at about 66 knots. A chase camera follows your green-and-gold trainer. For a first pass over campus, leave the throttle at 60% and keep the gold dot near the center of the steering circle.
+
+![A green-and-gold trainer banking right over campus with the flight instruments visible](docs/flight.jpg)
+
+| Control | What it does |
+|---|---|
+| Move the mouse left or right | Bank and turn. Move farther from center for a tighter turn. |
+| Move the mouse up or down | Climb or descend. Return to center to level out. |
+| Hold `W` or `S` | Increase or decrease throttle. Release the key to keep the setting. |
+| `R` | Restart the approach from south of campus. |
+| `Esc` | Exit flight and return to orbit mode. |
+
+The instruments show airspeed in knots, altitude in feet above ground level (AGL), compass heading, and throttle percentage. Watch your speed in climbs and steep turns. If the plane slows too much, it lowers its nose to recover. Center the mouse and hold `W` to add power.
+
+The simulator helps you clear terrain and buildings and turns you back toward campus near the edge of the map.
 
 ## If something goes wrong
 
