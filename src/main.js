@@ -16,6 +16,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { N8AOPass } from 'n8ao';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { makeGradePass } from './grade.js';
+import { Flight } from './flight.js';
 import { Tour } from './tour.js';
 import { Grass } from './grass.js';
 import { Labels } from './labels.js';
@@ -175,6 +176,7 @@ async function init() {
     composer.addPass(new SMAAPass(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()));
     app.composer = composer; app.aoPass = ao; app.grade = grade; app.bloom = bloom;
   }
+  app.flight = new Flight(app);
   app.tour = new Tour(app);
   const glow = buildLampGlow(props.lampPts); scene.add(glow.mesh); app.glow = glow;
   const stars = buildStars(); scene.add(stars.pts); app.stars = stars;
@@ -196,7 +198,12 @@ window.addEventListener('resize', resize);
 let last = performance.now();
 function frame() {
   const nowT = performance.now(); const dt = Math.min(0.1, (nowT - last) / 1000); last = nowT;
-  if (app.walk && app.walk.active) app.walk.update(dt); else if (!(app.tour && app.tour.active)) { if (app.flyKeys) app.flyKeys(dt); controls.update(dt); }
+  if (app.flight?.active) app.flight.update(dt);
+  else if (app.walk?.active) app.walk.update(dt);
+  else if (!app.tour?.active) {
+    app.flyKeys?.(dt);
+    controls.update(dt);
+  }
   const tsec = performance.now() / 1000;
   for (const m of FOLIAGE) if (m.userData.shader) m.userData.shader.uniforms.uTime.value = tsec;
   if (app.terrainUniforms) app.terrainUniforms.uTime.value = tsec;
@@ -208,7 +215,7 @@ function frame() {
   if (app.tour) app.tour.update(dt);
   if (app.trees && app.ready) app.trees.update(camera);
   if (app.grass && app.ready) app.grass.update(camera, tsec);
-  if (app.labels && !app.shooting) app.labels.update();
+  if (app.labels && !app.shooting && !app.flight.active) app.labels.update();
   if (app.ready) {
     const walking = app.walk && app.walk.active;
     const dist = walking ? 60 : camera.position.distanceTo(controls.target);
@@ -242,7 +249,7 @@ function cameraMoved() {
 let winStart = performance.now(), winFrames = 0;
 function loop(now = performance.now()) {
   requestAnimationFrame(loop);
-  const busy = (app.tour && app.tour.active) || controls.autoRotate || (app.walk && app.walk.active && app.walk.keys && app.walk.keys.size) || now - lastActive < 900;
+  const busy = app.flight?.active || (app.tour && app.tour.active) || controls.autoRotate || (app.walk && app.walk.active && app.walk.keys && app.walk.keys.size) || now - lastActive < 900;
   if (now - lastRender < (busy ? ACTIVE_MS : IDLE_MS) - 2) return;
   lastRender = now;
   frame();

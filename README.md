@@ -53,6 +53,7 @@ Next time, you only need steps 3 and 5 and the `npm run dev` command.
 | Slide the view | Right-click and drag |
 | Zoom | Scroll |
 | See a building's name | Click the building |
+| Fly a plane | Click **Fly plane** beside Walk mode. Move the mouse left or right to bank, up to climb and down to descend. Center it to level out. Hold `W` or `S` to increase or decrease throttle. Press `R` to restart or `Esc` to return to orbit. |
 | Walk on the ground | Press `G` (press `G` again to go back) |
 | Move while walking | `W` `A` `S` `D` or the arrow keys; hold `Shift` to run |
 | Fly while walking | Press `F`, then `Space` to go up and `C` to go down |

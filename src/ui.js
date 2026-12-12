@@ -22,6 +22,8 @@ export function setupUI(app) {
   bar.innerHTML = `
     <div class="row">
       <button id="btn-mode" title="G">Walk mode (G)</button>
+      <button id="btn-flight" title="Pilot a plane over campus">✈ Fly plane</button>
+      <button id="btn-reset-flight" title="Restart flight (R)">Restart (R)</button>
       <button id="btn-tour" title="T">▶ Tour (T)</button>
       <button id="btn-orbit" title="O">⟳ Orbit landmark (O)</button>
       <label>Time <input id="rng-time" type="range" min="0" max="24" step="0.1" value="${sky.hour}"><span id="lbl-time"></span></label>
@@ -33,9 +35,16 @@ export function setupUI(app) {
 
   const style = document.createElement('style');
   style.textContent = `
-  #bar{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);max-width:96vw;display:flex;flex-direction:column;gap:6px;align-items:center;z-index:5}
+  #bar{position:fixed;width:max-content;left:50%;bottom:12px;transform:translateX(-50%);max-width:96vw;display:flex;flex-direction:column;gap:6px;align-items:center;z-index:5}
   #bar .row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:6px 8px;background:rgba(10,14,20,.66);backdrop-filter:blur(6px);border-radius:10px;font-size:12px;color:#dde}
   #bar button{font:inherit;background:#1f2a38;color:#e8eef8;border:1px solid #38485e;border-radius:6px;padding:4px 9px;cursor:pointer}
+  #bar #btn-flight{background:#145349;border-color:#629b83;color:#fff}
+  #bar #btn-flight:hover{background:#206c59}
+  body:not(.flying) #btn-reset-flight,
+  .flying #bar .row > :not(#btn-flight):not(#btn-reset-flight),
+  .flying #lm,.flying #hud,.flying #compass,.flying .lbl{display:none!important}
+  .flying #bar{top:12px;right:12px;left:auto;bottom:auto;transform:none}
+  .flying canvas{cursor:none}
   #bar button:hover{background:#2c3d52}
   #bar label{display:flex;align-items:center;gap:6px}
   #bar input[type=range]{width:120px}
@@ -53,7 +62,26 @@ export function setupUI(app) {
   // ---- mode switching
   const walk = app.walk;
   const modeBtn = bar.querySelector('#btn-mode');
+  const flight = app.flight;
+  const flightBtn = bar.querySelector('#btn-flight');
   const setMode = (m) => {
+    if (m === 'flight') {
+      if (app.tour.active) toggleTour();
+      if (controls.autoRotate) setOrbit(false);
+      if (walk.active) setMode('orbit');
+      held.clear();
+      tip.style.display = 'none';
+      flight.enter();
+      document.body.classList.add('flying');
+      flightBtn.textContent = 'Exit flight (Esc)';
+      return;
+    }
+    if (flight.active) {
+      flight.exit();
+      document.body.classList.remove('flying');
+      flightBtn.textContent = '✈ Fly plane';
+      held.clear();
+    }
     if (m === 'walk' && !walk.active) {
       walk.enter(camera, controls.target);
       controls.enabled = false; modeBtn.textContent = 'Orbit mode (G)';
@@ -68,19 +96,23 @@ export function setupUI(app) {
     }
   };
   app.setMode = setMode;
+  flightBtn.addEventListener('click', () => setMode(flight.active ? 'orbit' : 'flight'));
+  bar.querySelector('#btn-reset-flight').addEventListener('click', () => flight.reset());
   modeBtn.addEventListener('click', () => setMode(walk.active ? 'orbit' : 'walk'));
   addEventListener('keydown', (e) => {
     if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.code === 'KeyG') setMode(walk.active ? 'orbit' : 'walk');
     if (e.code === 'KeyF' && walk.active) walk.fly = !walk.fly;
     if (e.code === 'KeyP') app.shot('manual').then(() => {});
     if (e.code === 'KeyT') toggleTour();
-    if (e.code === 'KeyH') bar.style.display = bar.style.display === 'none' ? 'flex' : 'none';
+    if (!flight.active && e.code === 'KeyH') bar.style.display = bar.style.display === 'none' ? 'flex' : 'none';
   });
   bar.querySelector('#btn-shot').addEventListener('click', () => app.shot('manual'));
 
   const tourBtn = bar.querySelector('#btn-tour');
   const toggleTour = () => {
+    if (flight.active) setMode('orbit');
     if (!app.tour.active) { app.tour.start(); tourBtn.textContent = '■ Stop tour (T)'; }
     else { app.tour.stop(); tourBtn.textContent = '▶ Tour (T)'; }
   };
@@ -90,7 +122,7 @@ export function setupUI(app) {
   // ---- slow auto-orbit around the current target (the last landmark chosen)
   const orbitBtn = bar.querySelector('#btn-orbit');
   const setOrbit = (on) => {
-    if (on && walk.active) setMode('orbit');
+    if (on && (walk.active || flight.active)) setMode('orbit');
     controls.autoRotate = on; controls.autoRotateSpeed = 1.1;
     orbitBtn.textContent = on ? '■ Stop orbit (O)' : '⟳ Orbit landmark (O)';
   };
@@ -159,7 +191,7 @@ export function setupUI(app) {
   let downAt = null;
   renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
   renderer.domElement.addEventListener('pointerup', (e) => {
-    if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
+    if (flight.active || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
     const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hits = ray.intersectObject(app.buildings.group, true);
